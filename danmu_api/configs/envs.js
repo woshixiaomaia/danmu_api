@@ -247,12 +247,14 @@ export class Envs {
       ...orderArr.filter(key => !prioritySources.includes(key)),
     ];
 
-    // 韩剧TV（韩小圈）优先于人人；仅调整这两个源的先后，不影响其他来源顺序。
+    // 韩剧TV（韩小圈）优先于爱奇艺；未配置爱奇艺时，仍保持在人人前面。
     const hanjutvIndex = orderArr.indexOf('hanjutv');
+    const iqiyiIndex = orderArr.indexOf('iqiyi');
     const renrenIndex = orderArr.indexOf('renren');
-    if (hanjutvIndex >= 0 && renrenIndex >= 0 && hanjutvIndex > renrenIndex) {
+    const targetIndex = iqiyiIndex >= 0 ? iqiyiIndex : renrenIndex;
+    if (hanjutvIndex >= 0 && targetIndex >= 0 && hanjutvIndex > targetIndex) {
       orderArr.splice(hanjutvIndex, 1);
-      orderArr.splice(orderArr.indexOf('renren'), 0, 'hanjutv');
+      orderArr.splice(orderArr.indexOf(iqiyiIndex >= 0 ? 'iqiyi' : 'renren'), 0, 'hanjutv');
     }
 
     // 仅当当前顺序包含爱壹帆时，将4K影视插到它前面。
