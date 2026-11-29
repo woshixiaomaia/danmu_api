@@ -3307,7 +3307,7 @@ function orderEpisodeAlternatives(episodes, platform, anime, numbers) {
 
 export function buildBangumiData(anime, idParam = "", preferredPlatform = null, seasonNumbers = null) {
   log("info", `[system] [bangumi] Fetched details for anime ID: ${idParam || anime.bangumiId}`);
-  const localSeason = anime.source === 'local' ? (extractSeasonNumberFromAnimeTitle(anime.animeTitle).season ?? 1) : 1;
+  const localSeason = resolveCandidateSeason(anime);
 
   // 构建 episodes 列表
   let episodesList = [];
