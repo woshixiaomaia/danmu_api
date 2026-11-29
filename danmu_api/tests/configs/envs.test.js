@@ -363,15 +363,31 @@ test('resolveSourceOrder 过滤非法源并回退默认顺序', () => {
   const saved = snapshotProcessEnv();
   try {
     initEnvs({ SOURCE_ORDER: ' dandan , nope , local,,  ' });
-    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['dandan', 'local']);
+    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['dandan', 'hongguo', 'local']);
     assert.deepStrictEqual(Envs.accessedEnvVars.get('SOURCE_ORDER'), ['dandan', 'local']);
 
     initEnvs({ SOURCE_ORDER: 'nope,unknown' });
-    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['iqiyi', 'tencent', 'youku', 'douban', '360', 'renren', 'hanjutv', 'acfun', 'tmdb', '4k', 'aiyifan']);
+    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['dandan', 'hongguo', 'iqiyi', 'tencent', 'youku', 'douban', '360', 'renren', 'hanjutv', 'acfun', 'tmdb', '4k', 'aiyifan']);
     assert.deepStrictEqual(Envs.accessedEnvVars.get('SOURCE_ORDER'), []);
 
     initEnvs({});
     assert.deepStrictEqual(Envs.resolveSourceOrder(), ['iqiyi', 'tencent', 'youku', 'douban', '360', 'renren', 'hanjutv', 'acfun', 'tmdb', '4k', 'aiyifan']);
+  } finally {
+    restoreProcessEnv(saved);
+  }
+});
+
+test('resolveSourceOrder 固定将弹弹 Play 与红果短剧源置于前两位', () => {
+  const saved = snapshotProcessEnv();
+  try {
+    initEnvs({ SOURCE_ORDER: 'tencent,local,dandan,iqiyi,hongguo' });
+    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['dandan', 'hongguo', 'tencent', 'local', 'iqiyi']);
+
+    initEnvs({ SOURCE_ORDER: 'local,tencent' });
+    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['dandan', 'hongguo', 'local', 'tencent']);
+
+    initEnvs({ SOURCE_ORDER: 'dandan,hongguo,local' });
+    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['dandan', 'hongguo', 'local']);
   } finally {
     restoreProcessEnv(saved);
   }
