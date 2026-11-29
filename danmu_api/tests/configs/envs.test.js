@@ -367,11 +367,11 @@ test('resolveSourceOrder 过滤非法源并回退默认顺序', () => {
     assert.deepStrictEqual(Envs.accessedEnvVars.get('SOURCE_ORDER'), ['dandan', 'local']);
 
     initEnvs({ SOURCE_ORDER: 'nope,unknown' });
-    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut', 'iqiyi', 'tencent', 'youku', 'douban', '360', 'renren', 'hanjutv', 'tmdb', '4k', 'aiyifan']);
+    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut', 'iqiyi', 'tencent', 'youku', 'douban', '360', 'hanjutv', 'renren', 'tmdb', '4k', 'aiyifan']);
     assert.deepStrictEqual(Envs.accessedEnvVars.get('SOURCE_ORDER'), []);
 
     initEnvs({});
-    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut', 'iqiyi', 'tencent', 'youku', 'douban', '360', 'renren', 'hanjutv', 'tmdb', '4k', 'aiyifan']);
+    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut', 'iqiyi', 'tencent', 'youku', 'douban', '360', 'hanjutv', 'renren', 'tmdb', '4k', 'aiyifan']);
   } finally {
     restoreProcessEnv(saved);
   }
@@ -383,8 +383,10 @@ test('resolveSourceOrder 固定优先弹弹 Play，其次番剧与国漫来源',
     initEnvs({ SOURCE_ORDER: 'tencent,local,dandan,iqiyi,bilibili,animeko' });
     assert.deepStrictEqual(Envs.resolveSourceOrder(), ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut', 'tencent', 'local', 'iqiyi']);
 
-    initEnvs({ SOURCE_ORDER: 'local,tencent' });
-    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut', 'local', 'tencent']);
+    initEnvs({ SOURCE_ORDER: 'local,renren,hanjutv,tencent' });
+    const orderedSources = Envs.resolveSourceOrder();
+    assert.ok(orderedSources.indexOf('hanjutv') < orderedSources.indexOf('renren'));
+    assert.deepStrictEqual(orderedSources, ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut', 'local', 'hanjutv', 'renren', 'tencent']);
   } finally {
     restoreProcessEnv(saved);
   }
