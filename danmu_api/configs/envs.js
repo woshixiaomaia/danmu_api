@@ -226,7 +226,7 @@ export class Envs {
    * @returns {Array} 源排序数组
    */
   static resolveSourceOrder() {
-    let sourceOrder = this.get('SOURCE_ORDER', 'dandan,hongguo,iqiyi,tencent,youku,douban,360,renren,hanjutv,acfun,tmdb,aiyifan', 'string');
+    let sourceOrder = this.get('SOURCE_ORDER', 'dandan,animeko,bilibili,acfun,bahamut,iqiyi,tencent,youku,douban,360,renren,hanjutv,tmdb,aiyifan', 'string');
 
     let orderArr = sourceOrder
       .split(',')
@@ -237,19 +237,17 @@ export class Envs {
     const configuredOrderArr = [...orderArr];
 
     if (orderArr.length === 0) {
-      orderArr = ['dandan', 'hongguo', 'iqiyi', 'tencent', 'youku', 'douban', '360', 'renren', 'hanjutv', 'acfun', 'tmdb', '4k', 'aiyifan'];
+      orderArr = ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut', 'iqiyi', 'tencent', 'youku', 'douban', '360', 'renren', 'hanjutv', 'tmdb', '4k', 'aiyifan'];
     }
 
-    // 弹弹 Play 固定优先；红果短剧源紧随其后，用于优先覆盖短剧/漫剧类检索。
-    // 即使用户原 SOURCE_ORDER 未列出这两个源，也将其纳入检索；其余源保持原有相对顺序。
-    const prioritySources = ['dandan', 'hongguo'];
+    // 弹弹 Play 始终第一；番剧/国漫相关源紧随其后，其他来源保持原有相对顺序。
+    const prioritySources = ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut'];
     orderArr = [
       ...prioritySources,
       ...orderArr.filter(key => !prioritySources.includes(key)),
     ];
 
-    // 仅当当前顺序包含爱壹帆时，将4K影视插到它前面；
-    // 自定义顺序未启用爱壹帆时，不擅自增加其他源，保持用户原配置不变。
+    // 仅当当前顺序包含爱壹帆时，将4K影视插到它前面。
     const aiyifanIndex = orderArr.indexOf('aiyifan');
     if (aiyifanIndex >= 0) {
       orderArr = orderArr.filter(key => key !== '4k');
@@ -260,7 +258,6 @@ export class Envs {
     this.accessedEnvVars.set('SOURCE_ORDER', configuredOrderArr);
     return orderArr;
   }
-
   /**
    * 解析平台排序
    * 支持单个平台或通过&连接的组合平台（如 bilibili1&dandan）
