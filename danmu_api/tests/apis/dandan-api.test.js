@@ -525,6 +525,25 @@ test('buildBangumiData 过滤开启时按过滤后的可用集数上报总集数
   assert.equal(result.bangumi.seasons[0].episodeCount, 10, '总集数应与实际返回的集数一致');
 });
 
+test('buildBangumiData 从非本地来源标题保留明确的季度编号', () => {
+  Globals.init({ ENABLE_ANIME_EPISODE_FILTER: 'false', GROUP_MINUTE: '0', DANMU_LIMIT: '0', CONVERT_COLOR: 'default', BLOCKED_WORDS: '' });
+  const anime = {
+    animeId: 98731,
+    bangumiId: '98731',
+    animeTitle: '指环王：力量之戒 第三季(2026)【电视剧】 from renren',
+    aliases: [],
+    source: 'renren',
+    type: 'tvseries',
+    episodeCount: 1,
+    links: [{ id: 987311, title: '【renren】 第01集', url: 'https://example.com/season3/episode1' }],
+  };
+
+  const result = buildBangumiData(anime);
+
+  assert.equal(result.bangumi.seasons[0].name, 'Season 3', '非本地候选也应保留标题中明确标注的第三季');
+  assert.equal(result.bangumi.episodes[0].episodeNumber, '1', '不改变原有平台集号处理');
+});
+
 test('buildBangumiData 过滤关闭时保持平台声明的总集数', () => {
   Globals.init({ ENABLE_ANIME_EPISODE_FILTER: 'false', GROUP_MINUTE: '0', DANMU_LIMIT: '0', CONVERT_COLOR: 'default', BLOCKED_WORDS: '' });
   const result = buildBangumiData(episodeFilterSample());
