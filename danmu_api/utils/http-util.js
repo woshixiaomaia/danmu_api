@@ -636,9 +636,14 @@ export async function compressResponseForEdgeOne(response, request, deployPlatfo
 
   // Record the negotiation decision for EdgeOne production diagnosis. Never log
   // response bodies, tokens, or other user data.
+  // A 206 body represents a byte range of the original representation.
+  // Gzipping it while retaining Content-Range would make the range metadata false.
+  // Skip any response carrying range metadata rather than corrupting partial responses.
+  const isPartialResponse = response.status === 206 || response.headers.has('content-range');
   const skipReason = !isCompressible ? 'unsupported-content-type'
     : response.headers.has('content-encoding') ? 'already-encoded'
-      : !acceptsGzip ? 'client-did-not-accept-gzip' : null;
+      : isPartialResponse ? 'partial-content'
+        : !acceptsGzip ? 'client-did-not-accept-gzip' : null;
   if (skipReason) {
     log('info', `[system] [response-compression] platform=edgeone status=${response.status} content-type=${contentType || 'unknown'} accept-encoding=${acceptEncoding || 'missing'} action=skip reason=${skipReason}`);
     return response;
