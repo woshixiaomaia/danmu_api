@@ -42,3 +42,22 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+ 
+  edgeone-node20-gzip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20 (EdgeOne runtime compatibility)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Test EdgeOne gzip on Node.js 20
+        run: node --test danmu_api/tests/edgeone-gzip-node20.test.js

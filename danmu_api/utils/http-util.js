@@ -622,19 +622,27 @@ export async function getPageTitle(url) {
 
 // EdgeOne Node Functions limits each response body to 6 MB. Compress JSON/text responses
 // when the client explicitly accepts gzip so large danmaku payloads stay below that limit.
-export function compressResponseForEdgeOne(response, request, deployPlatform) {
+export async function compressResponseForEdgeOne(response, request, deployPlatform) {
   if (deployPlatform !== 'edgeone' || !response?.body) return response;
 
   const acceptEncoding = request?.headers?.get?.('accept-encoding') || '';
+  const contentType = response.headers.get('content-type') || '';
+  const isCompressible = /(?:application\/json|application\/xml|text\/)/i.test(contentType);
   const acceptsGzip = acceptEncoding.split(',').some((entry) => {
     const [encoding, ...parameters] = entry.trim().split(';');
     return encoding.toLowerCase() === 'gzip'
       && !parameters.some((parameter) => /^q\s*=\s*0(?:\.0*)?$/i.test(parameter.trim()));
   });
-  if (!acceptsGzip || response.headers.has('content-encoding')) return response;
-
-  const contentType = response.headers.get('content-type') || '';
-  if (!/(?:application\/json|application\/xml|text\/)/i.test(contentType)) return response;
+  const isPartialResponse = response.status === 206 || response.headers.has('content-range');
+  const skipReason = !isCompressible ? 'unsupported-content-type'
+    : response.headers.has('content-encoding') ? 'already-encoded'
+      : isPartialResponse ? 'partial-content'
+        : !acceptsGzip ? 'client-did-not-accept-gzip' : null;
+  if (skipReason) {
+    log('info', `[system] [response-compression] platform=edgeone status=${response.status} content-type=${contentType || 'unknown'} accept-encoding=${acceptEncoding || 'missing'} action=skip reason=${skipReason}`);
+    return response;
+  }
+  log('info', `[system] [response-compression] platform=edgeone status=${response.status} content-type=${contentType} accept-encoding=${acceptEncoding} action=gzip`);
 
   try {
     const headers = new Headers(response.headers);
@@ -657,17 +665,18 @@ export function compressResponseForEdgeOne(response, request, deployPlatform) {
       const nodeBody = Readable.fromWeb(response.body).pipe(createGzip());
       compressedBody = Readable.toWeb(nodeBody);
     } else {
-      return response;
+      throw new Error('No gzip compression implementation is available in this runtime');
     }
 
-    return new Response(compressedBody, {
+    const compressedBytes = await new Response(compressedBody).arrayBuffer();
+    return new Response(compressedBytes, {
       status: response.status,
       statusText: response.statusText,
       headers,
     });
-  } catch {
-    // Compression is an optimization; preserve the original response if the runtime cannot stream gzip.
-    return response;
+  } catch (error) {
+    log('error', `[system] [response-compression] platform=edgeone action=failed error=${error?.message || 'unknown'}`);
+    throw new Error('EdgeOne gzip response compression failed', { cause: error });
   }
 }
 
