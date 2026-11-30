@@ -375,7 +375,7 @@ function resolveFongmiEpisodeTarget(catalogs, target) {
   )) return target;
 
   // 只有规范的集/期号可参与全剧连续编号换算，带“预告”等后缀的标题不做数字猜测。
-  const canonicalEpisodeNumber = /^(?:第\\s*\\d+\\s*[集期话回]|(?:ep?)\\s*\\d+|\\d+)$/i.test(stripEpisodePlatform(title));
+  const canonicalEpisodeNumber = /^(?:第\s*\d+\s*[集期话回]|(?:ep?)\s*\d+|\\d+)$/i.test(stripEpisodePlatform(title));
   if (!canonicalEpisodeNumber) return target;
 
   // 第二季全剧连续编号（如13、14、15）可换算为季内编号。
