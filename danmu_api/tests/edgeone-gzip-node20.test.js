@@ -28,7 +28,7 @@ function createLargeDanmakuResponse() {
 }
 
 async function assertCompressedPayload({ payload, request, response }) {
-  const compressed = compressResponseForEdgeOne(response, request, 'edgeone');
+  const compressed = await compressResponseForEdgeOne(response, request, 'edgeone');
   assert.strictEqual(compressed.headers.get('content-encoding'), 'gzip');
   assert.strictEqual(compressed.headers.has('content-length'), false);
   const bytes = Buffer.from(await compressed.arrayBuffer());
