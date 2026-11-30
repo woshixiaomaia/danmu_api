@@ -7,7 +7,7 @@ dotenv.config();
 import test from 'node:test';
 import assert from 'node:assert';
 import { Globals } from '../../configs/globals.js';
-import { convertToDanmakuJson, splitBlockedWords, parseBlockedWord, groupDanmusByMinute } from '../../utils/danmu-util.js';
+import { convertToDanmakuJson, splitBlockedWords, parseBlockedWord, groupDanmusByMinute, formatDanmuResponse, MAX_DANMU_PER_RESPONSE } from '../../utils/danmu-util.js';
 import { resetSearchState } from '../helpers/context.js';
 
 test('danmu text conversion should run after normalization and before filtering and grouping', () => {
@@ -275,4 +275,37 @@ test('convertToDanmakuJson preserves black (zero) color for 4K danmaku', () => {
   assert.strictEqual(out.length, 1);
   assert.strictEqual(out[0].p, '48.00,0,0,[4k]');
   assert.strictEqual(out[0].m, '黑色弹幕');
+});
+
+
+test('formatDanmuResponse caps every video response at 10000 comments without mutating cached data', async () => {
+  Globals.init({ DANMU_OUTPUT_FORMAT: 'json' });
+  const comments = Array.from({ length: 10005 }, (_, index) => ({
+    p: `${index}.00,1,16777215,[test]`,
+    m: `弹幕${index}`,
+  }));
+  const original = { count: comments.length, comments };
+
+  const response = formatDanmuResponse(original, 'json');
+  const body = await response.json();
+
+  assert.strictEqual(MAX_DANMU_PER_RESPONSE, 10000);
+  assert.strictEqual(body.count, 10000);
+  assert.strictEqual(body.comments.length, 10000);
+  assert.strictEqual(body.comments[0].m, '弹幕0');
+  assert.strictEqual(body.comments[9999].m, '弹幕9999');
+  assert.strictEqual(original.count, 10005);
+  assert.strictEqual(original.comments.length, 10005);
+});
+
+test('formatDanmuResponse keeps all comments when the video has fewer than 10000', async () => {
+  Globals.init({ DANMU_OUTPUT_FORMAT: 'json' });
+  const response = formatDanmuResponse({
+    count: 2,
+    comments: [{ m: '第一条' }, { m: '第二条' }],
+  }, 'json');
+  const body = await response.json();
+
+  assert.strictEqual(body.count, 2);
+  assert.deepStrictEqual(body.comments.map(comment => comment.m), ['第一条', '第二条']);
 });
