@@ -293,7 +293,7 @@ test('formatDanmuResponse caps every video response at 5000 comments without mut
   assert.strictEqual(body.count, 5000);
   assert.strictEqual(body.comments.length, 5000);
   assert.strictEqual(body.comments[0].m, '弹幕0');
-  assert.strictEqual(body.comments[9999].m, '弹幕9999');
+  assert.strictEqual(body.comments[4999].m, '弹幕4999');
   assert.strictEqual(original.count, 5005);
   assert.strictEqual(original.comments.length, 5005);
 });
