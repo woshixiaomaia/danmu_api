@@ -226,7 +226,7 @@ export class Envs {
    * @returns {Array} 源排序数组
    */
   static resolveSourceOrder() {
-    let sourceOrder = this.get('SOURCE_ORDER', 'iqiyi,tencent,youku,douban,360,renren,hanjutv,acfun,tmdb,aiyifan', 'string');
+    let sourceOrder = this.get('SOURCE_ORDER', 'dandan,animeko,bilibili,acfun,bahamut,iqiyi,tencent,youku,douban,360,renren,hanjutv,tmdb,aiyifan', 'string');
 
     let orderArr = sourceOrder
       .split(',')
@@ -237,11 +237,27 @@ export class Envs {
     const configuredOrderArr = [...orderArr];
 
     if (orderArr.length === 0) {
-      orderArr = ['iqiyi', 'tencent', 'youku', 'douban', '360', 'renren', 'hanjutv', 'acfun', 'tmdb', '4k', 'aiyifan'];
+      orderArr = ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut', 'iqiyi', 'tencent', 'youku', 'douban', '360', 'renren', 'hanjutv', 'tmdb', '4k', 'aiyifan'];
     }
 
-    // 仅当当前顺序包含爱壹帆时，将4K影视插到它前面；
-    // 自定义顺序未启用爱壹帆时，不擅自增加其他源，保持用户原配置不变。
+    // 弹弹 Play 始终第一；番剧/国漫相关源紧随其后，其他来源保持原有相对顺序。
+    const prioritySources = ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut'];
+    orderArr = [
+      ...prioritySources,
+      ...orderArr.filter(key => !prioritySources.includes(key)),
+    ];
+
+    // 韩剧TV（韩小圈）优先于爱奇艺；未配置爱奇艺时，仍保持在人人前面。
+    const hanjutvIndex = orderArr.indexOf('hanjutv');
+    const iqiyiIndex = orderArr.indexOf('iqiyi');
+    const renrenIndex = orderArr.indexOf('renren');
+    const targetIndex = iqiyiIndex >= 0 ? iqiyiIndex : renrenIndex;
+    if (hanjutvIndex >= 0 && targetIndex >= 0 && hanjutvIndex > targetIndex) {
+      orderArr.splice(hanjutvIndex, 1);
+      orderArr.splice(orderArr.indexOf(iqiyiIndex >= 0 ? 'iqiyi' : 'renren'), 0, 'hanjutv');
+    }
+
+    // 仅当当前顺序包含爱壹帆时，将4K影视插到它前面。
     const aiyifanIndex = orderArr.indexOf('aiyifan');
     if (aiyifanIndex >= 0) {
       orderArr = orderArr.filter(key => key !== '4k');
@@ -252,7 +268,6 @@ export class Envs {
     this.accessedEnvVars.set('SOURCE_ORDER', configuredOrderArr);
     return orderArr;
   }
-
   /**
    * 解析平台排序
    * 支持单个平台或通过&连接的组合平台（如 bilibili1&dandan）
