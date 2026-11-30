@@ -1885,10 +1885,11 @@ function inferSeasonOffset(ranges) {
     const count = range.numbers.size;
     if (range.seasonScoped || range.first <= 1 || count < 2 || count < relativeEnd || range.unnumbered) continue;
     const mirror = relative.some(other => !other.unnumbered && other.last === count && other.numbers.size === count);
-    // 全剧连续编号可能缺集，不能要求 last-first+1 等于实际链接数。
-    // 若同一剧的前序季已提供相对编号范围，则后续来源从该范围之后开始，
-    // 即可用首个编号推导偏移；缺失集仍然保留为空洞，不会被压缩补齐。
-    if (mirror || (relative.length > 0 && range.first > relativeEnd)) offsets.add(range.first - 1);
+    // 没有前季片单时，只有明确的第二季、且单一来源给出完整连续的全剧编号，
+    // 才能从首个编号推导季内偏移。稀疏编号或多来源不一致时保持未知，避免压缩缺集。
+    const standaloneSecondSeason = relative.length === 0 && range.season === 2 &&
+      range.numbers.size === range.last - range.first + 1;
+    if (mirror || standaloneSecondSeason || (relative.length > 0 && range.first > relativeEnd)) offsets.add(range.first - 1);
   }
   return offsets.size === 1 ? [...offsets][0] : null;
 }
@@ -1912,7 +1913,7 @@ function indexSeasonEpisodes(variants, knownOffset) {
       const seasonScoped = number !== null;
       const key = `${seasonScoped}:${source}`;
       if (!bySource.has(key)) {
-        const range = { first: Infinity, last: 0, numbers: new Set(), unnumbered: false, seasonScoped };
+        const range = { first: Infinity, last: 0, numbers: new Set(), unnumbered: false, seasonScoped, season: resolveCandidateSeason(anime) };
         bySource.set(key, range);
         ranges.push(range);
       }
