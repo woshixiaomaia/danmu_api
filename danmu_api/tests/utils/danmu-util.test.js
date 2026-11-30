@@ -278,23 +278,27 @@ test('convertToDanmakuJson preserves black (zero) color for 4K danmaku', () => {
 });
 
 
-test('formatDanmuResponse caps each video at 15000 comments without mutating cached data', async () => {
+test('formatDanmuResponse samples 15000 comments across the full video without mutating cached data', async () => {
   Globals.init({ DANMU_OUTPUT_FORMAT: 'json' });
-  const comments = Array.from({ length: 15002 }, (_, index) => ({
-    p: `${index},1,16777215,[test]`, m: `弹幕${index}`, cid: index + 1,
+  const comments = Array.from({ length: 30002 }, (_, index) => ({
+    p: `${index * 0.12},1,16777215,[test]`, m: `弹幕${index}`, cid: index + 1,
   }));
   const original = { count: comments.length, comments, videoDuration: 3600 };
 
   const response = formatDanmuResponse(original, 'json');
   const payload = await response.json();
+  const times = payload.comments.map(comment => Number(comment.p.split(',')[0]));
 
   assert.equal(payload.count, 15000);
   assert.equal(payload.comments.length, 15000);
   assert.equal(payload.comments[0].cid, 1);
-  assert.equal(payload.comments[14999].cid, 15000);
+  assert.equal(payload.comments.at(-1).cid, 30002);
+  assert.ok(times[Math.floor(times.length / 2)] > 1700, '中间抽样点应覆盖视频中段');
+  assert.ok(times.at(-1) > 3500, '抽样结果应覆盖视频结尾');
+  assert.ok(times.every((time, index) => index === 0 || times[index - 1] <= time), '返回顺序应按播放时间升序');
   assert.equal(payload.videoDuration, 3600);
-  assert.equal(original.comments.length, 15002, '原始缓存数组不应被裁剪');
-  assert.equal(original.count, 15002, '原始缓存计数不应被修改');
+  assert.equal(original.comments.length, 30002, '原始缓存数组不应被裁剪');
+  assert.equal(original.count, 30002, '原始缓存计数不应被修改');
 });
 
 test('formatDanmuResponse leaves videos with 15000 or fewer comments unchanged', async () => {
