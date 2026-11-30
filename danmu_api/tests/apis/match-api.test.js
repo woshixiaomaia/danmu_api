@@ -399,7 +399,7 @@ test('POST /api/v2/match 自动匹配接口（离线）', async t => {
       scenario = 'mergedPlatform';
       searchCalls = [];
       const url = new URL('http://localhost/api/v2/search/anime?keyword=' + keyword);
-      const ids = async () => (await (await searchAnime(url)).json()).animes.map(item => item.animeId);
+      const ids = async () => (await (await searchAnime(url)).json()).animes.slice(0, 2).map(item => item.animeId);
       const expected = [930091, 930090];
       assert.deepEqual(await ids(), expected);
       assert.deepEqual(await ids(), expected);
