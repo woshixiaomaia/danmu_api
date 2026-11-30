@@ -291,7 +291,8 @@ test('formatDanmuResponse caps each video at 30000 comments without mutating cac
   assert.equal(payload.count, 30000);
   assert.equal(payload.comments.length, 30000);
   assert.equal(payload.comments[0].cid, 1);
-  assert.equal(payload.comments[14999].cid, 30000);
+  assert.equal(payload.comments[14999].cid, 15000);
+  assert.equal(payload.comments[29999].cid, 30000);
   assert.equal(payload.videoDuration, 3600);
   assert.equal(original.comments.length, 30002, '原始缓存数组不应被裁剪');
   assert.equal(original.count, 30002, '原始缓存计数不应被修改');
