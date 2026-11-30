@@ -9,7 +9,7 @@
     "test": "node --test --test-concurrency=1 --test-reporter=tap",
     "build-forward-widget": "node build-forward-widget.js",
     "build-forward-widget:debug": "node build-forward-widget.js --debug",
-    "test:season-regression": "node --test --test-concurrency=1 --test-reporter=tap --test-name-pattern='明确第三季候选|season matching unifies|generic favorite snapshot|episode satisfaction|fallback matching prefers|unscoped alias|remembered preference' danmu_api/tests/apis/dandan-api.test.js && node --test --test-concurrency=1 --test-reporter=tap --test-name-pattern='跨季顺延|请求第二季时|候选主标题与别名|第一季请求不能|从第二季开始顺延|没有前季资料时|同剧缓存只补充季长|前季只搜到残缺片单' danmu_api/tests/apis/title-platform-regressions.test.js"
+    "test:season-regression": "node --test --test-concurrency=1 --test-reporter=tap --test-name-pattern='明确第三季候选|season matching unifies|generic favorite snapshot|episode satisfaction|fallback matching prefers|unscoped alias|remembered preference' danmu_api/tests/apis/dandan-api.test.js && node --test --test-concurrency=1 --test-reporter=tap --test-name-pattern='候选主标题与别名声明不同季时视为歧义|第一季请求不能在兜底阶段命中仅有第三季候选' danmu_api/tests/apis/title-platform-regressions.test.js"
   },
   "author": "",
   "license": "ISC",
