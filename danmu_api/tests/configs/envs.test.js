@@ -363,15 +363,31 @@ test('resolveSourceOrder 过滤非法源并回退默认顺序', () => {
   const saved = snapshotProcessEnv();
   try {
     initEnvs({ SOURCE_ORDER: ' dandan , nope , local,,  ' });
-    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['dandan', 'local']);
+    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut', 'local']);
     assert.deepStrictEqual(Envs.accessedEnvVars.get('SOURCE_ORDER'), ['dandan', 'local']);
 
     initEnvs({ SOURCE_ORDER: 'nope,unknown' });
-    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['iqiyi', 'tencent', 'youku', 'douban', '360', 'renren', 'hanjutv', 'acfun', 'tmdb', '4k', 'aiyifan']);
+    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut', 'hanjutv', 'iqiyi', 'tencent', 'youku', 'douban', '360', 'renren', 'tmdb', '4k', 'aiyifan']);
     assert.deepStrictEqual(Envs.accessedEnvVars.get('SOURCE_ORDER'), []);
 
     initEnvs({});
-    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['iqiyi', 'tencent', 'youku', 'douban', '360', 'renren', 'hanjutv', 'acfun', 'tmdb', '4k', 'aiyifan']);
+    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut', 'hanjutv', 'iqiyi', 'tencent', 'youku', 'douban', '360', 'renren', 'tmdb', '4k', 'aiyifan']);
+  } finally {
+    restoreProcessEnv(saved);
+  }
+});
+
+test('resolveSourceOrder 固定优先弹弹 Play，其次番剧与国漫来源', () => {
+  const saved = snapshotProcessEnv();
+  try {
+    initEnvs({ SOURCE_ORDER: 'tencent,local,dandan,iqiyi,bilibili,animeko' });
+    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut', 'tencent', 'local', 'iqiyi']);
+
+    initEnvs({ SOURCE_ORDER: 'local,renren,iqiyi,hanjutv,tencent' });
+    const orderedSources = Envs.resolveSourceOrder();
+    assert.ok(orderedSources.indexOf('hanjutv') < orderedSources.indexOf('iqiyi'));
+    assert.ok(orderedSources.indexOf('iqiyi') < orderedSources.indexOf('renren'));
+    assert.deepStrictEqual(orderedSources, ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut', 'local', 'hanjutv', 'iqiyi', 'renren', 'tencent']);
   } finally {
     restoreProcessEnv(saved);
   }
