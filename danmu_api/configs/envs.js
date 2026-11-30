@@ -235,7 +235,8 @@ export class Envs {
 
     // 用户提供了至少一个有效来源时，严格尊重其顺序与内容，不自动插入或重排来源。
     const configuredOrderArr = [...orderArr];
-    if (configuredOrderArr.length > 0) {
+    const hasExplicitSourceOrder = Boolean(this.env?.SOURCE_ORDER || (typeof process !== 'undefined' && process.env?.SOURCE_ORDER));
+    if (hasExplicitSourceOrder && configuredOrderArr.length > 0) {
       this.accessedEnvVars.set('SOURCE_ORDER', configuredOrderArr);
       return configuredOrderArr;
     }
