@@ -675,9 +675,11 @@ export function compressResponseForEdgeOne(response, request, deployPlatform) {
       statusText: response.statusText,
       headers,
     });
-  } catch {
-    // Compression is an optimization; preserve the original response if the runtime cannot stream gzip.
-    return response;
+  } catch (error) {
+    // Never fall back to an oversized uncompressed body: EdgeOne may truncate it,
+    // producing invalid JSON/EOF errors on the client. Fail the request explicitly.
+    log('error', `[system] [response-compression] platform=edgeone action=failed error=${error?.message || 'unknown'}`);
+    throw new Error('EdgeOne gzip response compression failed', { cause: error });
   }
 }
 
