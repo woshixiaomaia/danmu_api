@@ -9,7 +9,7 @@ test('TMDB remains a fallback source while 4K precedes Aiyifan without overridin
     Globals.init({});
     assert.deepEqual(
       Globals.envs.sourceOrderArr,
-      ['iqiyi', 'tencent', 'youku', 'douban', '360', 'renren', 'hanjutv', 'acfun', 'tmdb', '4k', 'aiyifan'],
+      ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut', 'hanjutv', 'iqiyi', 'tencent', 'youku', 'douban', '360', 'renren', 'tmdb', '4k', 'aiyifan'],
       'TMDB should be appended after all existing default sources'
     );
 

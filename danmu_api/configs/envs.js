@@ -233,21 +233,18 @@ export class Envs {
       .map(s => s.trim())
       .filter(s => this.ALLOWED_SOURCES.includes(s));
 
-    // 保留用户显式配置的有效项；默认回退项不写入用户配置快照。
+    // 用户提供了至少一个有效来源时，严格尊重其顺序与内容，不自动插入或重排来源。
     const configuredOrderArr = [...orderArr];
-
-    if (orderArr.length === 0) {
-      orderArr = ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut', 'iqiyi', 'tencent', 'youku', 'douban', '360', 'renren', 'hanjutv', 'tmdb', '4k', 'aiyifan'];
+    const hasExplicitSourceOrder = Boolean(this.env?.SOURCE_ORDER || (typeof process !== 'undefined' && process.env?.SOURCE_ORDER));
+    if (hasExplicitSourceOrder && configuredOrderArr.length > 0) {
+      this.accessedEnvVars.set('SOURCE_ORDER', configuredOrderArr);
+      return configuredOrderArr;
     }
 
-    // 弹弹 Play 始终第一；番剧/国漫相关源紧随其后，其他来源保持原有相对顺序。
-    const prioritySources = ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut'];
-    orderArr = [
-      ...prioritySources,
-      ...orderArr.filter(key => !prioritySources.includes(key)),
-    ];
+    // 未配置有效来源时才使用内置默认顺序与默认优先级。
+    orderArr = ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut', 'iqiyi', 'tencent', 'youku', 'douban', '360', 'renren', 'hanjutv', 'tmdb', '4k', 'aiyifan'];
 
-    // 韩剧TV（韩小圈）优先于爱奇艺；未配置爱奇艺时，仍保持在人人前面。
+    // 默认情况下韩剧TV（韩小圈）优先于爱奇艺；未配置爱奇艺时，仍保持在人人前面。
     const hanjutvIndex = orderArr.indexOf('hanjutv');
     const iqiyiIndex = orderArr.indexOf('iqiyi');
     const renrenIndex = orderArr.indexOf('renren');
@@ -257,7 +254,7 @@ export class Envs {
       orderArr.splice(orderArr.indexOf(iqiyiIndex >= 0 ? 'iqiyi' : 'renren'), 0, 'hanjutv');
     }
 
-    // 仅当当前顺序包含爱壹帆时，将4K影视插到它前面。
+    // 默认顺序中仅当包含爱壹帆时，将4K影视插到它前面。
     const aiyifanIndex = orderArr.indexOf('aiyifan');
     if (aiyifanIndex >= 0) {
       orderArr = orderArr.filter(key => key !== '4k');

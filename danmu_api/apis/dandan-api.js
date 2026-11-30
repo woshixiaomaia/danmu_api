@@ -459,17 +459,79 @@ export function matchSeason(anime, queryTitle, season) {
  * @param {string|null} targetPlatform 期望优先验证的目标平台
  * @returns {boolean} 是否满足需求
  */
-export function checkEpisodeSatisfied(animesList, querySeason, queryEpisode, requestAnimeDetailsMap, targetPlatform, unsatisfiedOut = null) {
+function getSeriesTitleKey(value) {
+  const titles = typeof value === 'string'
+    ? [value]
+    : [value?.animeTitle, ...(Array.isArray(value?.aliases) ? value.aliases : [])];
+  for (const title of titles) {
+    if (!title) continue;
+    const displayTitle = displayTitleNames(title)[0] || title;
+    const parsed = extractSeasonNumberFromAnimeTitle(displayTitle);
+    const baseTitle = parsed.baseTitle || displayTitle;
+    const key = normalizeTitleForMatch(baseTitle);
+    if (key) return key;
+  }
+  return '';
+}
+
+function collectRelatedSeasonSnapshots(animesList, detailStore, queryTitle = null) {
+  const anchorKeys = new Set(
+    (queryTitle ? [queryTitle] : animesList.map(anime => getSeriesTitleKey(anime)))
+      .map(value => typeof value === 'string' ? getSeriesTitleKey(value) : value)
+      .filter(Boolean)
+  );
+  for (const anime of animesList) {
+    const key = getSeriesTitleKey(anime);
+    if (key) anchorKeys.add(key);
+  }
+
+  const snapshots = [];
+  const seen = new Set(animesList);
+  const add = anime => {
+    if (!anime || seen.has(anime) || !Array.isArray(anime.links) || !anime.links.length) return;
+    const key = getSeriesTitleKey(anime);
+    if (!key || !anchorKeys.has(key)) return;
+    seen.add(anime);
+    snapshots.push(anime);
+  };
+
+  if (detailStore instanceof Map) {
+    for (const anime of detailStore.values()) add(anime);
+  }
+  const now = Date.now();
+  if (globals.searchCache instanceof Map) {
+    for (const cached of globals.searchCache.values()) {
+      if (!cached || (now - cached.timestamp) / 60000 > globals.searchCacheMinutes) continue;
+      for (const anime of Array.isArray(cached.details) ? cached.details : []) add(anime);
+    }
+  }
+  if (globals.favoriteCache instanceof Map) {
+    for (const cached of globals.favoriteCache.values()) {
+      for (const anime of Array.isArray(cached?.details) ? cached.details : []) add(anime);
+    }
+  }
+  return snapshots;
+}
+
+/**
+ * 验证指定结果集中是否满足目标集数的需求。
+ * 当前季的集数不足时，只允许沿连续季度向后累计；不能跳过缺失季度，
+ * 也不能让更晚季度的 E1 提前满足当前季度的 E1。
+ * 历史快照只用于补足季度长度，不作为可直接返回给播放器的候选链接。
+ */
+export function checkEpisodeSatisfied(animesList, querySeason, queryEpisode, requestAnimeDetailsMap, targetPlatform, unsatisfiedOut = null, queryTitle = null) {
   if (queryEpisode === null || querySeason === null || querySeason === 0) return true;
 
-  let targetPlatforms = [];
-  if (targetPlatform) {
-    targetPlatforms = targetPlatform.split('&').map(s => s.trim().toLowerCase()).filter(s => s);
-  }
+  const seriesKey = queryTitle ? getSeriesTitleKey(queryTitle) : '';
+  const currentCandidates = (Array.isArray(animesList) ? animesList : []).filter(anime =>
+    !seriesKey || getSeriesTitleKey(anime) === seriesKey
+  );
+  const contextSnapshots = collectRelatedSeasonSnapshots(currentCandidates, requestAnimeDetailsMap, queryTitle);
 
-  if (targetPlatforms.length === 0) {
-    targetPlatforms = ['_any_'];
-  }
+  let targetPlatforms = targetPlatform
+    ? targetPlatform.split('&').map(s => s.trim().toLowerCase()).filter(Boolean)
+    : [];
+  if (targetPlatforms.length === 0) targetPlatforms = ['_any_'];
 
   let allSatisfied = true;
   let anyPlatformHadData = false;
@@ -477,89 +539,79 @@ export function checkEpisodeSatisfied(animesList, querySeason, queryEpisode, req
   for (const tPlat of targetPlatforms) {
     let isEpisodeSatisfied = false;
     const seasonCapacities = new Map();
+    const contextCapacities = new Map();
     let platformHasData = false;
     const providedSources = new Set();
 
-    for (const anime of animesList) {
-      // 候选平台由番剧身份标签(标题 from 段或 source)与所挂集标签共同决定，使身份名(如tencent)与优选平台名(如qq)不一致但集上挂有目标标签的源也能被正确识别为该平台有数据
+    for (const anime of currentCandidates) {
       const identityPlatform = extractPlatformFromTitle(anime.animeTitle) || anime.source;
       const bData = getBangumiDataForMatch(anime, requestAnimeDetailsMap);
-      const epPlatforms = new Set();
-      if (bData?.success && bData.bangumi?.episodes) {
-        for (const ep of bData.bangumi.episodes) {
-          const epPlat = extractEpisodeTitle(ep.episodeTitle);
-          if (epPlat) epPlatforms.add(epPlat);
-        }
-      }
+      const episodes = bData?.success && Array.isArray(bData.bangumi?.episodes)
+        ? filterEpisodesByTitle(bData.bangumi.episodes)
+        : [];
+      const epPlatforms = new Set(episodes.map(ep => extractEpisodeTitle(ep.episodeTitle)).filter(Boolean));
       const actualPlatform = [...new Set([identityPlatform, ...epPlatforms].filter(Boolean)
-          .flatMap(p => p.split(/[&＆]/).map(s => s.trim().toLowerCase())).filter(s => s))].join('&');
-
-      if (tPlat !== '_any_' && getPlatformMatchScore(actualPlatform, tPlat) === 0) {
-        continue;
-      }
+        .flatMap(p => p.split(/[&＆]/).map(s => s.trim().toLowerCase()).filter(Boolean)))].join('&');
+      if (tPlat !== '_any_' && getPlatformMatchScore(actualPlatform, tPlat) === 0) continue;
 
       platformHasData = true;
       providedSources.add(anime.source);
+      if (!episodes.length) continue;
 
-      if (bData?.success && bData.bangumi?.episodes) {
-        const validEps = filterEpisodesByTitle(bData.bangumi.episodes);
-        const filtered = filterSameEpisodeTitle(validEps, {
-          preferredPlatform: tPlat === '_any_' ? null : tPlat
-        });
-
-        // 集号必须在目标季内判断。不同季度通常都会有 E1；
-        // 若先检查集号再检查季号，S3E1 会错误地让 S1E1 搜索提前结束，
-        // 从而把最新一季候选当成目标季结果返回。
-        const candidateTitles = [anime.animeTitle];
-        if (anime.aliases && Array.isArray(anime.aliases)) candidateTitles.push(...anime.aliases);
-
-        let sNum = null;
-        for (const candTitle of candidateTitles) {
-          if (!candTitle) continue;
-          const s = extractSeasonNumberFromAnimeTitle(candTitle).season;
-          if (s !== null) { sNum = s; break; }
-        }
-        if (sNum === null) sNum = 1;
-
-        if (sNum === querySeason && filtered.some(ep => extractEpisodeNumberFromTitle(ep.episodeTitle) === queryEpisode)) {
-          isEpisodeSatisfied = true;
-          break;
-        }
-
-        const currentMax = seasonCapacities.get(sNum) || 0;
-        if (filtered.length > currentMax) {
-          seasonCapacities.set(sNum, filtered.length);
-        }
+      const filtered = filterSameEpisodeTitle(episodes, {
+        preferredPlatform: tPlat === '_any_' ? null : tPlat
+      });
+      const sNum = resolveCandidateSeason(anime);
+      if (sNum === querySeason && filtered.some(ep => extractEpisodeNumberFromTitle(ep.episodeTitle) === queryEpisode)) {
+        isEpisodeSatisfied = true;
+        break;
       }
+      const currentMax = seasonCapacities.get(sNum) || 0;
+      if (filtered.length > currentMax) seasonCapacities.set(sNum, filtered.length);
     }
 
-    if (!platformHasData) {
-      continue;
+    // 不同来源/不同快照可以提供更完整的季长，但这些快照不参与直接集数命中。
+    for (const anime of contextSnapshots) {
+      if (isMovieMatchCandidate(anime) || anime.source === 'local') continue;
+      const episodes = filterSameEpisodeTitle(filterEpisodesByTitle(anime.links));
+      if (!episodes.length) continue;
+      const sNum = resolveCandidateSeason(anime);
+      const currentMax = contextCapacities.get(sNum) || 0;
+      if (episodes.length > currentMax) contextCapacities.set(sNum, episodes.length);
     }
+
+    if (!platformHasData) continue;
     anyPlatformHadData = true;
 
     if (!isEpisodeSatisfied) {
-      let totalValidEpisodes = 0;
-      for (const [sNum, capacity] of seasonCapacities) {
-        // 仅累加不超过查询季号的容量，防止跳跃季（如别名指示S3但S2缺失）导致虚高
-        if (sNum <= querySeason) {
-          totalValidEpisodes += capacity;
-        }
+      // 只有当前结果确实包含目标季时，历史快照才可补足该季长度；
+      // 不能仅凭缓存里存在 S1，就让只有 S3 候选的 S1E1 请求提前结束。
+      let totalValidEpisodes = seasonCapacities.has(querySeason)
+        ? Math.max(seasonCapacities.get(querySeason) || 0, contextCapacities.get(querySeason) || 0)
+        : 0;
+      let nextSeason = querySeason + 1;
+      while (totalValidEpisodes < queryEpisode && seasonCapacities.has(nextSeason)) {
+        // 后续季度必须在本次结果中确实有目标平台候选；历史快照只补当前起始季的长度。
+        totalValidEpisodes += seasonCapacities.get(nextSeason) || 0;
+        nextSeason++;
       }
+
+      log('info', '[cache] [debug] season cache coverage', {
+        queryTitle, querySeason, queryEpisode, targetPlatform: tPlat,
+        candidates: currentCandidates.map(anime => ({ title: anime.animeTitle, season: resolveCandidateSeason(anime), source: anime.source })),
+        seasonCapacities: [...seasonCapacities.entries()], contextCapacities: [...contextCapacities.entries()],
+        totalValidEpisodes, nextSeason,
+      });
       if (totalValidEpisodes < queryEpisode) {
         allSatisfied = false;
-        if (unsatisfiedOut) {
-          for (const s of providedSources) unsatisfiedOut.add(s);
-        }
+        if (unsatisfiedOut) for (const source of providedSources) unsatisfiedOut.add(source);
       }
     }
   }
 
-  // 优先平台无匹配数据时回退到不区分平台重新检查全部可用数据
   if (!anyPlatformHadData && targetPlatform) {
-    return checkEpisodeSatisfied(animesList, querySeason, queryEpisode, requestAnimeDetailsMap, null);
+    return checkEpisodeSatisfied(currentCandidates, querySeason, queryEpisode, requestAnimeDetailsMap, null, unsatisfiedOut, queryTitle);
   }
-
   return allSatisfied;
 }
 
@@ -784,7 +836,7 @@ async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, ta
   }
 
   if (cachedResults !== null) {
-    let satisfied = checkEpisodeSatisfied(cachedResults, querySeason, queryEpisode, requestAnimeDetailsMap, targetPlatform);
+    let satisfied = checkEpisodeSatisfied(cachedResults, querySeason, queryEpisode, requestAnimeDetailsMap, targetPlatform, null, queryTitle);
     if (satisfied) {
       const cachedAvailable = withAvailableEpisodeCount(cachedResults, resolveSearchAnimeDetail);
       traceStep('搜索·缓存查询', cacheStartedAt, {
@@ -809,7 +861,7 @@ async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, ta
         const nextCache = getSearchCache(nextCacheKey, requestAnimeDetailsMap);
         if (nextCache !== null && nextCache.length > 0) {
           combinedCachedResults.push(...nextCache);
-          satisfied = checkEpisodeSatisfied(combinedCachedResults, querySeason, queryEpisode, requestAnimeDetailsMap, targetPlatform);
+          satisfied = checkEpisodeSatisfied(combinedCachedResults, querySeason, queryEpisode, requestAnimeDetailsMap, targetPlatform, null, queryTitle);
           currentS++;
         } else {
           cacheMissed = true; 
@@ -1138,7 +1190,7 @@ async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, ta
 
     // 判断当前获取的季度是否已包含用户指定的集数
     const unsatisfiedPlatforms = new Set();
-    const isEpisodeSatisfied = checkEpisodeSatisfied(curAnimes, querySeason, queryEpisode, requestAnimeDetailsMap, targetPlatform, unsatisfiedPlatforms);
+    const isEpisodeSatisfied = checkEpisodeSatisfied(curAnimes, querySeason, queryEpisode, requestAnimeDetailsMap, targetPlatform, unsatisfiedPlatforms, queryTitle);
 
     // 若未包含且用户指定了季度，推导最大季并扩展至后续季以辅助跨季匹配
     if (!isEpisodeSatisfied && querySeason !== null) {
@@ -1831,9 +1883,14 @@ function inferSeasonOffset(ranges) {
   const offsets = new Set();
   for (const range of ranges) {
     const count = range.numbers.size;
-    if (range.seasonScoped || range.first <= 1 || count < 2 || count < relativeEnd || range.unnumbered || range.last - range.first + 1 !== count) continue;
+    if (range.seasonScoped || range.first <= 1 || count < 2 || count < relativeEnd || range.unnumbered) continue;
     const mirror = relative.some(other => !other.unnumbered && other.last === count && other.numbers.size === count);
-    if (mirror || range.first > count) offsets.add(range.first - 1);
+    // 没有前季片单时，只有明确的第二季、且单一来源给出完整连续的全剧编号，
+    // 才能从首个编号推导季内偏移。稀疏编号或多来源不一致时保持未知，避免压缩缺集。
+    const standaloneSecondSeason = relative.length === 0 && range.season === 2 &&
+      range.numbers.size >= 2 && range.first > range.numbers.size &&
+      range.numbers.size === range.last - range.first + 1;
+    if (mirror || standaloneSecondSeason || (relative.length > 0 && range.first > relativeEnd)) offsets.add(range.first - 1);
   }
   return offsets.size === 1 ? [...offsets][0] : null;
 }
@@ -1847,7 +1904,8 @@ function indexSeasonEpisodes(variants, knownOffset) {
   const byNumber = new Map();
   const groupsByAnime = new Map();
   const ranges = [];
-  let length = 0;
+  // 上下文快照可以补充季长，但其链接不能进入播放器候选。
+  const seasonNumbers = new Set();
   const catalogs = variants.map(({ anime, episodes, contextOnly }) => {
     const bySource = new Map();
     const tracks = episodes.map(episode => {
@@ -1857,7 +1915,7 @@ function indexSeasonEpisodes(variants, knownOffset) {
       const seasonScoped = number !== null;
       const key = `${seasonScoped}:${source}`;
       if (!bySource.has(key)) {
-        const range = { first: Infinity, last: 0, numbers: new Set(), unnumbered: false, seasonScoped };
+        const range = { first: Infinity, last: 0, numbers: new Set(), unnumbered: false, seasonScoped, season: resolveCandidateSeason(anime) };
         bySource.set(key, range);
         ranges.push(range);
       }
@@ -1883,7 +1941,7 @@ function indexSeasonEpisodes(variants, knownOffset) {
       for (const index of indices) {
         const { source, range } = tracks[index];
         const relativeNumber = explicit && !range.seasonScoped && offset !== null && range.first > offset ? number - offset : number;
-        length = Math.max(length, relativeNumber);
+        seasonNumbers.add(relativeNumber);
         if (contextOnly) continue;
         const key = `${relativeNumber}:${explicit}`;
         if (!relativeGroups.has(key)) relativeGroups.set(key, { number: relativeNumber, explicit, indices: [] });
@@ -1894,12 +1952,21 @@ function indexSeasonEpisodes(variants, knownOffset) {
     }
     if (!contextOnly) groupsByAnime.set(anime, [...relativeGroups.values()]);
   }
+  // 季内从 1 开始且有已知前季偏移时，最大编号代表本季已知边界；
+  // 即使中间缺集，也不能把后续季整体提前（缺失的编号本身仍不会命中）。
+  // 没有可靠偏移的稀疏目录仍只累计连续编号，避免凭空补齐缺集。
+  let contiguousLength = 0;
+  while (seasonNumbers.has(contiguousLength + 1)) contiguousLength++;
+  const maxNumber = seasonNumbers.size ? Math.max(...seasonNumbers) : 0;
+  const length = offset !== null && offset > 0 && seasonNumbers.has(1)
+    ? maxNumber
+    : contiguousLength;
   return { byNumber, groupsByAnime, length, offset };
 }
 
 function matchSpilloverVariants(candidates, platforms) {
   for (const exactOnly of [true, false]) {
-    for (const platform of platforms) {
+    for (const platform of platforms || []) {
       let best = null;
       let bestScore = 0;
       for (const { anime, episode, source, explicit } of candidates) {
@@ -1911,6 +1978,13 @@ function matchSpilloverVariants(candidates, platforms) {
         }
       }
       if (best) return best;
+    }
+
+    // 平台偏好源缺少这个集号时，只能在同一季内编号组中回退到其它来源，
+    // 不能跳到其它集号去凑数。candidates 已由 byNumber 按同一编号分组。
+    if (platforms?.length) {
+      const fallback = candidates.find(candidate => !exactOnly || candidate.explicit);
+      if (fallback) return { resAnime: fallback.anime, resEpisode: fallback.episode };
     }
   }
   return null;
@@ -1925,8 +1999,16 @@ function indexSeriesSeasons(variants, boundaries, matchesSeries, detailStore, ye
   const siblings = [];
   const lastUnbounded = variants.reduce((last, { season }) => season > last && !boundaries?.some(entry => entry.order === season) ? season : last, 1);
   if (matchesSeries && lastUnbounded > 1) {
-    for (const anime of relatedAnimeDetails(variants.map(variant => variant.anime), detailStore)) {
-      if (!anime.links?.length || anime.source === 'local' || isMovieMatchCandidate(anime) || !matchesSeries(anime) || !matchYear(anime, year)) continue;
+    const anchors = variants.map(variant => variant.anime);
+    const related = new Set([
+      ...relatedAnimeDetails(anchors, detailStore),
+      ...collectRelatedSeasonSnapshots(anchors, detailStore),
+    ]);
+    // 关联详情可能包含同名外传；它们不能作为正传跨季长度的上下文。
+    const anchorSeriesKeys = new Set(anchors.map(getSeriesTitleKey).filter(Boolean));
+    for (const anime of related) {
+      if (!anime.links?.length || anime.source === 'local' || isMovieMatchCandidate(anime) ||
+          !anchorSeriesKeys.has(getSeriesTitleKey(anime)) || !matchYear(anime, year)) continue;
       const season = resolveCandidateSeason(anime);
       if (season > lastUnbounded) continue;
       const episodes = filterEpisodesByTitle(anime.links);
@@ -1945,13 +2027,18 @@ function indexSeriesSeasons(variants, boundaries, matchesSeries, detailStore, ye
     const candidates = variantsBySeason.get(season);
     const index = indexSeasonEpisodes(candidates, offsets.get(season));
     if (index.groupsByAnime.size) indexes.set(season, index);
-    if (index.offset !== null && !offsets.has(season + 1)) offsets.set(season + 1, index.offset + index.length);
+    if (!offsets.has(season + 1)) {
+      // 季内编号（如 S1 的 1..12）本身不需要推断偏移，但仍必须把已知季长传递给下一季。
+      const baseOffset = index.offset ?? offsets.get(season) ?? 0;
+      offsets.set(season + 1, baseOffset + index.length);
+    }
   }
   return indexes;
 }
 
 function* matchingSeasonVariants(searchData, title, year, detailStore) {
   const normalizedTitle = normalizeTitleForMatch(title);
+  const seriesTitleKey = getSeriesTitleKey(title);
 
   for (const anime of searchData.animes) {
     // 本地列表仅代表已上传的集数，不能用它推算整季长度并跨季顺延。
@@ -1962,6 +2049,10 @@ function* matchingSeasonVariants(searchData, title, year, detailStore) {
     let isBaseMatch = false;
     for (const candTitle of candidateTitles) {
       if (!candTitle) continue;
+      // 跨季长度只能由同一正传系列的季条目贡献。简单 includes 会把“外传/特别篇”
+      // 当成正传候选，进而污染季长并把后续季的集数提前映射到外传。
+      const candidateSeriesKey = getSeriesTitleKey(candTitle);
+      if (candidateSeriesKey !== seriesTitleKey) continue;
       if (normalizeTitleForMatch(candTitle).includes(normalizedTitle)) {
         if (!matchYear(anime, year)) continue;
         isBaseMatch = true;
@@ -2038,9 +2129,17 @@ function findCrossSeasonEpisodeMap(searchData, title, year, season, episode, pla
     if (seasonIndex) {
       const { byNumber, length } = seasonIndex;
       const seasonLength = boundaryCount > 0 ? boundaryCount : length;
+      log('info', '[system] [debug] spillover season index', {
+        currentSeason, currentTargetEpisode, seasonLength, indexLength: length,
+        offset: seasonIndex.offset, numbers: [...byNumber.keys()], platforms,
+      });
       if (currentTargetEpisode <= seasonLength) {
         if (currentSeason > season && byNumber.has(currentTargetEpisode)) {
-          const matched = matchSpilloverVariants(byNumber.get(currentTargetEpisode), platforms);
+          const group = byNumber.get(currentTargetEpisode);
+          log('info', '[system] [debug] spillover target episode group', group.map(item => ({
+            animeId: item.anime?.animeId, source: item.source, title: item.episode?.episodeTitle, explicit: item.explicit,
+          })));
+          const matched = matchSpilloverVariants(group, platforms);
           if (matched) return matched;
         }
         break;

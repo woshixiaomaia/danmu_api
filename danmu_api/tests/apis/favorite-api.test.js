@@ -128,8 +128,8 @@ test('favorite cache', async t => {
 
       setSearchCache('新缓存', [], new Map());
 
-      assert.equal(isSearchCacheValid('收藏测试_S9'), true);
-      assert.equal(getSearchCache('收藏测试_S9')[0].animeId, anime.animeId);
+      assert.equal(isSearchCacheValid('收藏测试'), true);
+      assert.equal(getSearchCache('收藏测试')[0].animeId, anime.animeId);
       assert.equal(Globals.favoriteCache.has('收藏测试'), true);
       assert.equal(Globals.searchCache.has('收藏测试'), true);
       assert.equal(Globals.searchCache.has('普通过期缓存'), false);
@@ -180,7 +180,7 @@ test('favorite cache', async t => {
         timestamp: Date.now()
       });
 
-      assert.equal(getSearchCache('火影忍者_S1')[0].animeId, favoriteAnime.animeId);
+      assert.equal(getSearchCache('火影忍者_S1'), null, 'season-specific search must not reuse a generic favorite');
       assert.equal(getSearchCache('忍者')[0].animeId, searchAnimeResult.animeId);
 
       const response = await searchAnime(new URL('http://localhost/api/v2/search/anime?keyword=忍者'));

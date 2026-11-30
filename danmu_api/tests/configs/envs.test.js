@@ -363,7 +363,7 @@ test('resolveSourceOrder 过滤非法源并回退默认顺序', () => {
   const saved = snapshotProcessEnv();
   try {
     initEnvs({ SOURCE_ORDER: ' dandan , nope , local,,  ' });
-    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut', 'local']);
+    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['dandan', 'local']);
     assert.deepStrictEqual(Envs.accessedEnvVars.get('SOURCE_ORDER'), ['dandan', 'local']);
 
     initEnvs({ SOURCE_ORDER: 'nope,unknown' });
@@ -377,17 +377,15 @@ test('resolveSourceOrder 过滤非法源并回退默认顺序', () => {
   }
 });
 
-test('resolveSourceOrder 固定优先弹弹 Play，其次番剧与国漫来源', () => {
+test('resolveSourceOrder 保留用户显式配置的有效来源及顺序', () => {
   const saved = snapshotProcessEnv();
   try {
     initEnvs({ SOURCE_ORDER: 'tencent,local,dandan,iqiyi,bilibili,animeko' });
-    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut', 'tencent', 'local', 'iqiyi']);
+    assert.deepStrictEqual(Envs.resolveSourceOrder(), ['tencent', 'local', 'dandan', 'iqiyi', 'bilibili', 'animeko']);
 
     initEnvs({ SOURCE_ORDER: 'local,renren,iqiyi,hanjutv,tencent' });
     const orderedSources = Envs.resolveSourceOrder();
-    assert.ok(orderedSources.indexOf('hanjutv') < orderedSources.indexOf('iqiyi'));
-    assert.ok(orderedSources.indexOf('iqiyi') < orderedSources.indexOf('renren'));
-    assert.deepStrictEqual(orderedSources, ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut', 'local', 'hanjutv', 'iqiyi', 'renren', 'tencent']);
+    assert.deepStrictEqual(orderedSources, ['local', 'renren', 'iqiyi', 'hanjutv', 'tencent']);
   } finally {
     restoreProcessEnv(saved);
   }
@@ -767,7 +765,7 @@ test('Globals.init 基于 Envs 生成配置并区分 RAW_ENV_KEYS 与非 RAW 变
     assert.strictEqual(Globals.envs.colorPool, '#FF0000,#00FF00');
     assert.strictEqual(Globals.envs.token, '87654321');
     assert.deepStrictEqual(Globals.envs.platformOrderArr, [null]);
-    assert.deepStrictEqual(Globals.envs.sourceOrderArr, ['iqiyi', 'tencent', 'youku', 'douban', '360', 'renren', 'hanjutv', 'acfun', 'tmdb', '4k', 'aiyifan']);
+    assert.deepStrictEqual(Globals.envs.sourceOrderArr, ['dandan', 'animeko', 'bilibili', 'acfun', 'bahamut', 'hanjutv', 'iqiyi', 'tencent', 'youku', 'douban', '360', 'renren', 'tmdb', '4k', 'aiyifan']);
     assert.strictEqual(Globals.envs.episodeTitleFilter instanceof RegExp, true);
     assert.strictEqual(Globals.envs.animeTitleFilter, null);
     // Globals 快照来自 Envs 记账，敏感键以掩码形式出现在预览中

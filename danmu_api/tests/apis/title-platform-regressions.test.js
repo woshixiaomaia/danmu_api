@@ -152,23 +152,24 @@ test('分集搜索使用综艺期号，无期号的日期标题保留原编号',
 
 test('同剧裸季号仅在跨季顺延时参与，不会提前匹配下一季或外传', async () => {
   const labels = ['【qq】第1集', '【qq】第2集'];
-  const first = makeAnime('庆余年(2019)【电视剧】from tencent', 914014, 'tencent', labels);
-  const second = makeAnime('庆余年2(2024)【电视剧】from tencent', 914015, 'tencent', [...labels, '【qq】第3集']);
-  const other = makeAnime('庆余年外传2(2024)【电视剧】from tencent', 914016, 'tencent', labels);
+  const first = makeAnime('裸季号回归剧(2019)【电视剧】from tencent', 914014, 'tencent', labels);
+  const second = makeAnime('裸季号回归剧2(2024)【电视剧】from tencent', 914015, 'tencent', [...labels, '【qq】第3集']);
+  const other = makeAnime('裸季号回归剧外传2(2024)【电视剧】from tencent', 914016, 'tencent', labels);
   for (const [records, expected] of [[[first, other, second], second], [[first, other], null]]) {
-    seed('庆余年', records, '庆余年->qq');
-    addFavorite('庆余年_S1', records.map(favoriteSearchResult), records);
-    const result = await match('庆余年 S01E03');
+    seed('裸季号回归剧', records, '裸季号回归剧->qq');
+    Globals.envs.logLevel = 'info';
+    addFavorite('裸季号回归剧_S1', records.map(favoriteSearchResult), records);
+    const result = await match('裸季号回归剧 S01E03');
     assert.equal(result.matches[0]?.episodeId, expected?.links[0].id);
-    assert.equal((await match('庆余年 S01E01')).matches[0]?.animeId, first.animeId);
+    assert.equal((await match('裸季号回归剧 S01E01')).matches[0]?.animeId, first.animeId);
   }
   const sparse = makeAnime(second.animeTitle, 914022, 'tencent', ['【qq】第1集', '【qq】第3集', '【qq】第4集']);
   const continuous = makeAnime(second.animeTitle, 914023, 'tencent', ['【qq】第3集', '【qq】第4集']);
   for (const [nextSeason, expected] of [[sparse, undefined], [continuous, continuous.links[1].id]]) {
     const records = [first, nextSeason];
-    seed('庆余年', records, '庆余年->qq');
-    addFavorite('庆余年_S1', records.map(favoriteSearchResult), records);
-    assert.equal((await match('庆余年 S01E04')).matches[0]?.episodeId, expected);
+    seed('裸季号回归剧', records, '裸季号回归剧->qq');
+    addFavorite('裸季号回归剧_S1', records.map(favoriteSearchResult), records);
+    assert.equal((await match('裸季号回归剧 S01E04')).matches[0]?.episodeId, expected);
   }
 });
 
@@ -315,6 +316,7 @@ test('无 TMDB 边界时，同一季的不同来源编号只计算一次季长',
     const second = makeAnime('庆余年2', 914042, '360', links);
     const records = [first, second, third];
     seed('庆余年', records, '庆余年->qq', { USE_BANGUMI_DATA: 'false' });
+    Globals.envs.logLevel = 'info';
     addFavorite('庆余年_S1', records.map(favoriteSearchResult), records);
     for (const [index, link] of third.links.entries()) {
       assert.equal((await match(`庆余年 S01E${String(9 + index).padStart(2, '0')}`)).matches[0]?.episodeId, link.id);
@@ -410,6 +412,7 @@ test('显式 S02E03 不扣前季长度，首选源缺集时只回退到同一集
   for (const labels of [[...qq, ...mango], [...mango, ...qq], qq]) {
     const second = makeAnime('甲剧 第二季', 914072, '360', labels);
     seedSeasonMatch([first, second], '甲剧->qq');
+    Globals.envs.logLevel = 'info';
     for (const number of [1, 2, 3, 6]) {
       const expected = second.links.find(link => link.title === (number < 3 ? mango[number - 1] : qq[number - 3]));
       for (const request of [`S02E0${number}`, `S01E0${number + 2}`]) {
