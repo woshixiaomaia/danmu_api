@@ -766,17 +766,71 @@ function escapeXmlText(str) {
     .replace(/>/g, '&gt;');
 }
 
-// 根据格式参数返回弹幕数据
-const MAX_DANMU_PER_VIDEO = 30000;
+// 根据整集时间轴均匀抽样，避免简单截取数组前段导致弹幕只覆盖片头。
+const MAX_DANMU_PER_VIDEO = 15000;
+
+function sampleDanmusAcrossDuration(comments, limit) {
+  if (comments.length <= limit) return comments;
+
+  const entries = comments.map((comment, index) => {
+    const rawTime = comment?.t !== undefined ? Number(comment.t) : Number.parseFloat(comment?.p?.split(',')?.[0]);
+    return { comment, index, time: rawTime };
+  });
+
+  // 时间字段不完整时，退回稳定的均匀索引抽样，避免丢弃无法解析的弹幕。
+  if (entries.some(entry => !Number.isFinite(entry.time))) {
+    const result = [];
+    for (let i = 0; i < limit; i++) {
+      result.push(comments[Math.floor(i * (comments.length - 1) / (limit - 1))]);
+    }
+    return result;
+  }
+
+  entries.sort((a, b) => a.time - b.time || a.index - b.index);
+  const firstTime = entries[0].time;
+  const lastTime = entries[entries.length - 1].time;
+
+  // 时间戳完全相同，无法按时间轴分布，退回均匀索引抽样。
+  if (lastTime <= firstTime) {
+    return Array.from({ length: limit }, (_, i) =>
+      entries[Math.floor(i * (entries.length - 1) / (limit - 1))].comment);
+  }
+
+  const result = [];
+  let previousIndex = -1;
+  for (let i = 0; i < limit; i++) {
+    const targetTime = firstTime + ((lastTime - firstTime) * i) / (limit - 1);
+    let low = previousIndex + 1;
+    let high = entries.length - 1;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (entries[mid].time < targetTime) low = mid + 1;
+      else high = mid;
+    }
+
+    let selectedIndex = low;
+    if (low > previousIndex + 1) {
+      const before = low - 1;
+      if (Math.abs(entries[before].time - targetTime) <= Math.abs(entries[low].time - targetTime)) {
+        selectedIndex = before;
+      }
+    }
+    // 为后续目标预留足够的唯一条目，并确保首尾都被覆盖。
+    selectedIndex = Math.max(previousIndex + 1, Math.min(selectedIndex, entries.length - (limit - i)));
+    result.push(entries[selectedIndex].comment);
+    previousIndex = selectedIndex;
+  }
+  return result;
+}
 
 export function formatDanmuResponse(danmuData, queryFormat) {
-  // 每个视频最多返回 30000 条，避免大体积 JSON 在客户端加载时被截断。
+  // 每集最多返回 15000 条，并按整集时间轴均匀抽样，覆盖开头、中段和结尾。
   // 只裁剪最终响应副本，不修改缓存或调用方持有的原始弹幕数组。
   if (danmuData && typeof danmuData === 'object'
     && Array.isArray(danmuData.comments)
     && danmuData.comments.length > MAX_DANMU_PER_VIDEO) {
-    const comments = danmuData.comments.slice(0, MAX_DANMU_PER_VIDEO);
-    log('info', `[system] [danmu] response limited from ${danmuData.comments.length} to ${comments.length} comments`);
+    const comments = sampleDanmusAcrossDuration(danmuData.comments, MAX_DANMU_PER_VIDEO);
+    log('info', `[system] [danmu] response sampled from ${danmuData.comments.length} to ${comments.length} comments across full duration`);
     danmuData = { ...danmuData, count: comments.length, comments };
   }
 
