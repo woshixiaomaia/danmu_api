@@ -622,7 +622,7 @@ export async function getPageTitle(url) {
 
 // EdgeOne Node Functions limits each response body to 6 MB. Compress JSON/text responses
 // when the client explicitly accepts gzip so large danmaku payloads stay below that limit.
-export function compressResponseForEdgeOne(response, request, deployPlatform) {
+export async function compressResponseForEdgeOne(response, request, deployPlatform) {
   if (deployPlatform !== 'edgeone' || !response?.body) return response;
 
   const acceptEncoding = request?.headers?.get?.('accept-encoding') || '';
@@ -670,7 +670,10 @@ export function compressResponseForEdgeOne(response, request, deployPlatform) {
       return response;
     }
 
-    return new Response(compressedBody, {
+    // Consume the compressed stream before returning headers. This catches asynchronous
+    // stream failures here instead of sending a partial gzip body that the client cannot parse.
+    const compressedBytes = await new Response(compressedBody).arrayBuffer();
+    return new Response(compressedBytes, {
       status: response.status,
       statusText: response.statusText,
       headers,
