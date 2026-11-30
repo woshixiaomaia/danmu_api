@@ -2081,9 +2081,6 @@ function findCrossSeasonEpisodeMap(searchData, title, year, season, episode, pla
       const targetEp = allEps[currentTargetEpisode - 1];
       if (targetEp) {
         if (platform && getPlatformMatchScore(extractEpisodeTitle(targetEp.episodeTitle), platform) === 0) {
-          // 当前请求集号仍在本季范围内，平台不匹配不能跳到下一季借同号集数。
-          if (currentTargetEpisode <= seasonEpisodeTotal) break;
-          currentTargetEpisode -= seasonEpisodeTotal;
           currentSeason++;
           continue;
         }
@@ -2101,8 +2098,6 @@ function findCrossSeasonEpisodeMap(searchData, title, year, season, episode, pla
     if (currentTargetEpisode <= seasonEpisodeTotal) {
       const targetEp = allEps[allEps.length - 1];
       if (platform && getPlatformMatchScore(extractEpisodeTitle(targetEp.episodeTitle), platform) === 0) {
-          if (currentTargetEpisode <= seasonEpisodeTotal) break;
-          currentTargetEpisode -= seasonEpisodeTotal;
           currentSeason++;
           continue;
       }
