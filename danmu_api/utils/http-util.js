@@ -626,15 +626,25 @@ export function compressResponseForEdgeOne(response, request, deployPlatform) {
   if (deployPlatform !== 'edgeone' || !response?.body) return response;
 
   const acceptEncoding = request?.headers?.get?.('accept-encoding') || '';
+  const contentType = response.headers.get('content-type') || '';
+  const isCompressible = /(?:application\/json|application\/xml|text\/)/i.test(contentType);
   const acceptsGzip = acceptEncoding.split(',').some((entry) => {
     const [encoding, ...parameters] = entry.trim().split(';');
     return encoding.toLowerCase() === 'gzip'
       && !parameters.some((parameter) => /^q\s*=\s*0(?:\.0*)?$/i.test(parameter.trim()));
   });
-  if (!acceptsGzip || response.headers.has('content-encoding')) return response;
 
-  const contentType = response.headers.get('content-type') || '';
-  if (!/(?:application\/json|application\/xml|text\/)/i.test(contentType)) return response;
+  // Record the negotiation decision for EdgeOne production diagnosis. Never log
+  // response bodies, tokens, or other user data.
+  const skipReason = !isCompressible ? 'unsupported-content-type'
+    : response.headers.has('content-encoding') ? 'already-encoded'
+      : !acceptsGzip ? 'client-did-not-accept-gzip' : null;
+  if (skipReason) {
+    log('info', `[system] [response-compression] platform=edgeone status=${response.status} content-type=${contentType || 'unknown'} accept-encoding=${acceptEncoding || 'missing'} action=skip reason=${skipReason}`);
+    return response;
+  }
+
+  log('info', `[system] [response-compression] platform=edgeone status=${response.status} content-type=${contentType} accept-encoding=${acceptEncoding} action=gzip`);
 
   try {
     const headers = new Headers(response.headers);
