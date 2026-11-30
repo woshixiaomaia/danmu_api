@@ -297,7 +297,7 @@ export function resolveEpisodeContextById(id, detailStore = null) {
 export function isSearchCacheValid(keyword) {
     // 季度键只能命中精确季度收藏；不能因为普通标题/其他季度收藏可回退，
     // 就把不存在的季度搜索缓存误判为有效，随后读取 undefined.details。
-    const seasonalKeyword = /_S\\d+$/i.test(String(keyword || ''));
+    const seasonalKeyword = /_S\d+$/i.test(String(keyword || ''));
     if (!seasonalKeyword && resolveFavoriteForSearchKeyword(keyword)) {
         return true;
     }
