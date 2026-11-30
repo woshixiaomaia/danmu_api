@@ -213,12 +213,12 @@ test('EdgeOne 大型 JSON 响应在客户端支持时使用 gzip 压缩', async 
   const rawJson = JSON.stringify(payload);
   assert.ok(Buffer.byteLength(rawJson) > 6 * 1024 * 1024, '模拟的完整弹幕 JSON 超过 EdgeOne 6 MB 限制');
   const original = new Response(rawJson, {
-    status: 206,
+    status: 200,
     headers: { 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(rawJson)), vary: 'Origin' },
   });
 
   const compressed = await compressResponseForEdgeOne(original, request, 'edgeone');
-  assert.strictEqual(compressed.status, 206, '保留原状态码');
+  assert.strictEqual(compressed.status, 200, '保留原状态码');
   assert.strictEqual(compressed.headers.get('content-encoding'), 'gzip');
   assert.strictEqual(compressed.headers.has('content-length'), false, '压缩后移除过期长度');
   assert.match(compressed.headers.get('vary'), /Origin/i);
@@ -228,6 +228,28 @@ test('EdgeOne 大型 JSON 响应在客户端支持时使用 gzip 压缩', async 
   assert.ok(compressedBytes.length < 6 * 1024 * 1024, 'gzip 后响应体低于 EdgeOne 6 MB 限制');
   const decoded = JSON.parse(gunzipSync(compressedBytes).toString('utf8'));
   assert.deepStrictEqual(decoded, payload, '解压后内容与原 JSON 完全一致');
+});
+
+test('EdgeOne gzip skips partial responses and preserves Content-Range', async () => {
+  const request = new Request('https://example.com/api/v2/comment/1', {
+    headers: { 'accept-encoding': 'gzip' },
+  });
+  const originalBody = '{"comments":[{"p":"0,1,1","m":"partial"}]}';
+  const original = new Response(originalBody, {
+    status: 206,
+    headers: {
+      'content-type': 'application/json',
+      'content-range': 'bytes 0-39/100',
+    },
+  });
+
+  const response = await compressResponseForEdgeOne(original, request, 'edgeone');
+  assert.strictEqual(response.status, 206);
+  assert.strictEqual(response.headers.get('content-range'), 'bytes 0-39/100');
+  assert.strictEqual(response.headers.has('content-encoding'), false,
+    'partial byte ranges must not be compressed under the original Content-Range');
+  assert.strictEqual(await response.text(), originalBody,
+    'partial response bytes remain unchanged');
 });
 
 test('EdgeOne gzip 不支持时保持原响应，且其他部署不受影响', async () => {
