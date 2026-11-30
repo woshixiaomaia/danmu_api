@@ -307,6 +307,12 @@ export function isSearchCacheValid(keyword) {
     }
 
     const cached = globals.searchCache.get(keyword);
+    // Map 中可能残留 undefined/损坏条目；has() 为 true 不代表缓存对象可读。
+    // 尤其季度键不允许因此进入 getSearchCache 后读取 details/results。
+    if (!cached || typeof cached !== "object" || !Array.isArray(cached.results)) {
+        globals.searchCache.delete(keyword);
+        return false;
+    }
     const now = Date.now();
     const cacheAgeMinutes = (now - cached.timestamp) / (1000 * 60);
 
