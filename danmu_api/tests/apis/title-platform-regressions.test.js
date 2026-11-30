@@ -389,6 +389,14 @@ test('请求第二季时，裸剧名的第一季不能截走跨季匹配', async
   }
 });
 
+test('候选主标题与别名声明不同季时视为歧义，不允许错误季集匹配', async () => {
+  const conflicting = numberedSeason('甲剧 第一季', 9140541, 1, 3);
+  conflicting.aliases = ['甲剧 第三季', '甲剧'];
+  seedSeasonMatch([conflicting], '甲剧->qq');
+  assert.equal((await match('甲剧 S01E01')).isMatched, false);
+  assert.equal((await match('甲剧 S03E01')).isMatched, false);
+});
+
 test('从第二季开始顺延时，全剧集号扣除之前的季长', async () => {
   const first = numberedSeason('甲剧 第一季', 914054, 1, 12);
   const second = numberedSeason('甲剧 第二季', 914055, 13, 4);
