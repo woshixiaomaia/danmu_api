@@ -405,19 +405,6 @@ export function matchSeason(anime, queryTitle, season) {
   const match = anime.animeTitle.match(/^(.*?)\(\d{4}\)/);
   const originalTitle = match ? match[1].trim() : anime.animeTitle.split("(")[0].trim();
   const normalizedAnimeTitle = normalizeTitleForMatch(originalTitle);
-
-  // 先对候选原始标题做明确季号校验。不能只依赖去标点后的后缀正则：
-  // 例如“指环王：力量之戒 第三季(2026)”必须拒绝 S01 请求，
-  // 即使标题包含基础剧名，或该候选被记忆偏好提升优先级。
-  // 使用公共解析器统一支持“第X季 / S3 / Season 3 / Part 3”等格式。
-  if (season !== 0) {
-    const explicitCandidateSeason = extractSeasonNumberFromAnimeTitle(originalTitle).season;
-    if (explicitCandidateSeason !== null && explicitCandidateSeason !== season) {
-      log("info", `[system] [match] Reject explicit season mismatch: candidate S${explicitCandidateSeason}, requested S${season}, title=${originalTitle}`);
-      return false;
-    }
-  }
-
   // 本地上传的年份单独匹配，文件名中的年份不属于剧名或季号。
   const seasonQueryTitle = anime.source === 'local'
     ? queryTitle.replace(/[（(]\s*(?:19|20)\d{2}\s*[）)]/g, '').trim()
@@ -459,7 +446,7 @@ export function matchSeason(anime, queryTitle, season) {
  * @param {string|null} targetPlatform 期望优先验证的目标平台
  * @returns {boolean} 是否满足需求
  */
-export function checkEpisodeSatisfied(animesList, querySeason, queryEpisode, requestAnimeDetailsMap, targetPlatform, unsatisfiedOut = null) {
+function checkEpisodeSatisfied(animesList, querySeason, queryEpisode, requestAnimeDetailsMap, targetPlatform, unsatisfiedOut = null) {
   if (queryEpisode === null || querySeason === null || querySeason === 0) return true;
 
   let targetPlatforms = [];
@@ -507,9 +494,11 @@ export function checkEpisodeSatisfied(animesList, querySeason, queryEpisode, req
           preferredPlatform: tPlat === '_any_' ? null : tPlat
         });
 
-        // 集号必须在目标季内判断。不同季度通常都会有 E1；
-        // 若先检查集号再检查季号，S3E1 会错误地让 S1E1 搜索提前结束，
-        // 从而把最新一季候选当成目标季结果返回。
+        if (filtered.some(ep => extractEpisodeNumberFromTitle(ep.episodeTitle) === queryEpisode)) {
+          isEpisodeSatisfied = true;
+          break;
+        }
+
         const candidateTitles = [anime.animeTitle];
         if (anime.aliases && Array.isArray(anime.aliases)) candidateTitles.push(...anime.aliases);
 
@@ -520,11 +509,6 @@ export function checkEpisodeSatisfied(animesList, querySeason, queryEpisode, req
           if (s !== null) { sNum = s; break; }
         }
         if (sNum === null) sNum = 1;
-
-        if (sNum === querySeason && filtered.some(ep => extractEpisodeNumberFromTitle(ep.episodeTitle) === queryEpisode)) {
-          isEpisodeSatisfied = true;
-          break;
-        }
 
         const currentMax = seasonCapacities.get(sNum) || 0;
         if (filtered.length > currentMax) {
@@ -767,10 +751,22 @@ async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, ta
     return relevant.map(link => extractEpisodeTitle(link.title || ''));
   }, targetPlatform || preference?.platform);
 
-  // 收藏缓存不能绕过季集校验。resolveFavoriteForSearchKeyword 会把
-  // “剧名_S1” 回退匹配到普通“剧名”收藏；若收藏快照实际保存的是 S3，
-  // 旧逻辑会在这里直接返回，完全跳过 checkEpisodeSatisfied，导致 S1E1
-  // 仍拿到最新一季。现在统一交给下面的缓存验证流程：不满足目标季集就继续检索。
+  // 收藏缓存命中后必须直接返回，不能因目标集数判断继续请求外部源。
+  if (!forceRefresh && resolveFavoriteForSearchKeyword(cacheKey)) {
+    const favoriteResults = withAvailableEpisodeCount(getSearchCache(cacheKey, requestAnimeDetailsMap) || [], resolveSearchAnimeDetail);
+    traceStep('搜索·缓存查询', cacheStartedAt, {
+      status: 'hit', reason: '收藏缓存命中',
+      inputs: { q: queryTitle, animeId: preferAnimeId ?? undefined, cacheKey },
+      outputs: { hit: true, cachedCount: favoriteResults.length, count: favoriteResults.length },
+    });
+    return jsonResponse({
+      errorCode: 0,
+      success: true,
+      errorMessage: "",
+      animes: ordered(favoriteResults),
+    });
+  }
+
   // 检查普通搜索缓存；刷新收藏时显式跳过所有缓存。
   let cachedResults = forceRefresh ? null : getSearchCache(cacheKey, requestAnimeDetailsMap);
 
@@ -1724,13 +1720,6 @@ async function matchAniAndEpByAi(season, episode, year, searchData, title, req, 
       return { resEpisode: null, resAnime: null };
     }
 
-    // AI 可能忽略请求季号而选中另一季的同名候选；明确标注季号不一致时，
-    // 拒绝 AI 结果并交给常规季集匹配，避免 S01E01 命中 S02E01。
-    if (hasSeasonEpisode(season, episode) && hasExplicitCandidateSeason(selectedAnime) && resolveCandidateSeason(selectedAnime) !== season) {
-      log('info', `[system] [match] AI selected a different explicit season (${resolveCandidateSeason(selectedAnime)}) for requested S${season}E${episode}; falling back to normal matching`);
-      return { resEpisode: null, resAnime: null };
-    }
-
     // AI 有时会把同名电影选为首个候选；存在季集参数时交给常规匹配，
     // 让多集电视剧候选按季集和集数优先级决策，避免单集电影抢占 S01E01。
     const bangumiData = getBangumiDataForMatch(selectedAnime, detailStore);
@@ -1816,13 +1805,6 @@ export function resolveCandidateSeason(anime) {
     if (s !== null) return s;
   }
   return 1;
-}
-
-// 区分“明确标注了其他季度”和“标题没有季号”的候选。
-// fallback 只能对后者放宽，不能把明确的第二季/第三季当成第一季兜底。
-function hasExplicitCandidateSeason(anime) {
-  const titles = [anime?.animeTitle, ...(Array.isArray(anime?.aliases) ? anime.aliases : [])];
-  return titles.some(title => title && extractSeasonNumberFromAnimeTitle(title).season !== null);
 }
 
 function inferSeasonOffset(ranges) {
@@ -2024,10 +2006,7 @@ function findCrossSeasonEpisodeMap(searchData, title, year, season, episode, pla
     // 中间季未拉取详情(已被 TMDB 边界跳过)时, 仅按其标准集数扣减以推进到目标季, 不参与实际集标题匹配
     if (!seasonData && !seasonIndex) {
       if (boundaryCount && boundaryCount > 0) {
-        // 当前请求集号仍落在这个缺失季的 TMDB 标准区间内时必须停止。
-        // 不能因为该季候选暂时没进入搜索结果，就把 S01E01 顺延到 S02/S03E01；
-        // 只有请求集号确实超过该季边界时，才允许扣减并继续跨季查找。
-        if (currentTargetEpisode <= boundaryCount) break;
+        if (platforms && currentTargetEpisode <= boundaryCount) break;
         currentTargetEpisode -= boundaryCount;
         currentSeason++;
         continue;
@@ -2151,20 +2130,6 @@ export async function matchAniAndEp(season, episode, year, searchData, title, re
         candidateTitles.push(...anime.aliases);
     }
 
-    // 季号必须在“候选条目”层级校验，不能只校验当前命中的别名。
-    // 常见漏洞：第三季条目的主标题带“第三季”，但 aliases 中有不带季号的基础剧名；
-    // S01 请求命中这个别名时，matchSeason(tempAnime) 会把无季号别名当作第一季，
-    // 记忆偏好还可能进一步抬高它的分数，最终错误返回 S03E01。
-    // 只要候选主标题或别名明确声明了季数，就要求候选季数与请求季数一致。
-    if (hasSeasonEpisode(season, episode) && season !== 0 && hasExplicitCandidateSeason(anime)) {
-      const candidateSeason = resolveCandidateSeason(anime);
-      if (candidateSeason !== season) {
-        log("info", `[system] [match] Reject candidate-level season mismatch: candidate S${candidateSeason}, requested S${season}, title=${anime.animeTitle}`);
-        candidates.push({ title: anime.animeTitle, source: anime.source, stage: '季数不符', detail: `候选 S${candidateSeason} / 请求 S${season}` });
-        continue;
-      }
-    }
-
     // 1. 标题/年份/别名综合匹配检查
     for (const candTitle of candidateTitles) {
         if (!candTitle) continue;
@@ -2189,11 +2154,7 @@ export async function matchAniAndEp(season, episode, year, searchData, title, re
                 const tempAnime = { ...anime, animeTitle: candTitle };
                 
                 const seasonOk = matchSeason(tempAnime, title, season);
-                // “记住上次选择”只能提升没有明确季号冲突的候选；
-                // 不能让 S3 候选绕过 matchSeason，抢占 S1 请求。
-                const candidateSeason = extractSeasonNumberFromAnimeTitle(candTitle).season;
-                const explicitSeasonMismatch = candidateSeason !== null && candidateSeason !== season;
-                if (seasonOk || (animeIsPrefer && !explicitSeasonMismatch)) {
+                if (seasonOk || animeIsPrefer) {
                     isMatch = true;
                     break; // 别名命中跳出
                 }
@@ -2361,22 +2322,18 @@ export async function matchAniAndEp(season, episode, year, searchData, title, re
 }
 
 export async function fallbackMatchAniAndEp(searchData, req, season, episode, year, title, resEpisode, resAnime, offsets, detailStore = null, preference = null, edition = 'standard') {
-  // 兜底优先尝试目标季候选。标题明确标注为其他季的候选绝不能跨季兜底，
-  // 否则 S01E01 在第一季候选未直接命中时会错误落到第二季的第 1 集。
-  // 未标注季号的候选仍保留兼容性回退；真正的跨季顺延由 findCrossSeasonEpisodeMap 负责。
+  // 兜底先尝试季号与目标季一致的候选，全部落空后再退回不限季的取值逻辑，避免直接取到其它季的同集号
   const sameSeasonAnimes = [];
-  const unscopedAnimes = [];
+  const restAnimes = [];
   for (const anime of searchData.animes) {
-    if (!season || resolveCandidateSeason(anime) === season) {
+    if (season && resolveCandidateSeason(anime) === season) {
       sameSeasonAnimes.push(anime);
-    } else if (!hasExplicitCandidateSeason(anime)) {
-      unscopedAnimes.push(anime);
     } else {
-      log("info", `[system] [match] Fallback: skip explicitly different season candidate ${anime.animeTitle} for S${season}`);
+      restAnimes.push(anime);
     }
   }
 
-  for (const anime of [...sameSeasonAnimes, ...unscopedAnimes]) {
+  for (const anime of [...sameSeasonAnimes, ...restAnimes]) {
     // 年份匹配优先（如果提供了年份）
     if (year && !matchYear(anime, year)) {
       log("info", `[system] [match] Fallback: Year mismatch: anime year ${extractYear(anime.animeTitle)} vs query year ${year}`);
@@ -3307,7 +3264,7 @@ function orderEpisodeAlternatives(episodes, platform, anime, numbers) {
 
 export function buildBangumiData(anime, idParam = "", preferredPlatform = null, seasonNumbers = null) {
   log("info", `[system] [bangumi] Fetched details for anime ID: ${idParam || anime.bangumiId}`);
-  const localSeason = resolveCandidateSeason(anime);
+  const localSeason = anime.source === 'local' ? (extractSeasonNumberFromAnimeTitle(anime.animeTitle).season ?? 1) : 1;
 
   // 构建 episodes 列表
   let episodesList = [];
