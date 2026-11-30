@@ -7,7 +7,7 @@ dotenv.config();
 import test from 'node:test';
 import assert from 'node:assert';
 import { Globals } from '../../configs/globals.js';
-import { convertToDanmakuJson, splitBlockedWords, parseBlockedWord, groupDanmusByMinute } from '../../utils/danmu-util.js';
+import { convertToDanmakuJson, splitBlockedWords, parseBlockedWord, groupDanmusByMinute, formatDanmuResponse } from '../../utils/danmu-util.js';
 import { resetSearchState } from '../helpers/context.js';
 
 test('danmu text conversion should run after normalization and before filtering and grouping', () => {
@@ -275,4 +275,34 @@ test('convertToDanmakuJson preserves black (zero) color for 4K danmaku', () => {
   assert.strictEqual(out.length, 1);
   assert.strictEqual(out[0].p, '48.00,0,0,[4k]');
   assert.strictEqual(out[0].m, '黑色弹幕');
+});
+
+
+test('formatDanmuResponse caps each video at 5000 comments without mutating cached data', async () => {
+  Globals.init({ DANMU_OUTPUT_FORMAT: 'json' });
+  const comments = Array.from({ length: 5002 }, (_, index) => ({
+    p: `${index},1,16777215,[test]`, m: `弹幕${index}`, cid: index + 1,
+  }));
+  const original = { count: comments.length, comments, videoDuration: 3600 };
+
+  const response = formatDanmuResponse(original, 'json');
+  const payload = await response.json();
+
+  assert.equal(payload.count, 5000);
+  assert.equal(payload.comments.length, 5000);
+  assert.equal(payload.comments[0].cid, 1);
+  assert.equal(payload.comments[4999].cid, 5000);
+  assert.equal(payload.videoDuration, 3600);
+  assert.equal(original.comments.length, 5002, '原始缓存数组不应被裁剪');
+  assert.equal(original.count, 5002, '原始缓存计数不应被修改');
+});
+
+test('formatDanmuResponse leaves videos with 5000 or fewer comments unchanged', async () => {
+  Globals.init({ DANMU_OUTPUT_FORMAT: 'json' });
+  const comments = Array.from({ length: 5000 }, (_, index) => ({
+    p: `${index},1,16777215,[test]`, m: `弹幕${index}`, cid: index + 1,
+  }));
+  const payload = await formatDanmuResponse({ count: comments.length, comments }, 'json').json();
+  assert.equal(payload.count, 5000);
+  assert.equal(payload.comments.length, 5000);
 });
