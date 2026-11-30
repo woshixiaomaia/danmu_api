@@ -1,6 +1,7 @@
 name: Tests
 
 # PR 与推送到 main 时自动跑测试用例：node --test --test-concurrency=1（即 package.json 的 npm test）
+# CI trigger refresh: 2026-11-30
 #
 # 说明：
 # - 不依赖任何 secrets / 外网 / Redis：整套用例只用打桩的源实例与本地缓存，
