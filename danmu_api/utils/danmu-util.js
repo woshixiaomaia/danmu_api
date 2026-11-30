@@ -766,8 +766,24 @@ function escapeXmlText(str) {
     .replace(/>/g, '&gt;');
 }
 
+// 单次视频弹幕响应上限，避免 EdgeOne 大响应被截断。
+export const MAX_DANMU_PER_RESPONSE = 5000;
+
+function limitDanmuResponse(danmuData) {
+  if (!danmuData || typeof danmuData !== 'object' || !Array.isArray(danmuData.comments)) {
+    return danmuData;
+  }
+  if (danmuData.comments.length <= MAX_DANMU_PER_RESPONSE) return danmuData;
+
+  const originalCount = danmuData.comments.length;
+  const comments = danmuData.comments.slice(0, MAX_DANMU_PER_RESPONSE);
+  log("warn", `[system] [danmu] Response capped: ${originalCount} -> ${comments.length} comments`);
+  return { ...danmuData, count: comments.length, comments };
+}
+
 // 根据格式参数返回弹幕数据
 export function formatDanmuResponse(danmuData, queryFormat) {
+  danmuData = limitDanmuResponse(danmuData);
   // 确定最终使用的格式：查询参数 > 环境变量 > 默认值
   let format = queryFormat || globals.danmuOutputFormat;
   format = format.toLowerCase();
