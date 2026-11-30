@@ -1944,7 +1944,7 @@ function indexSeasonEpisodes(variants, knownOffset) {
 
 function matchSpilloverVariants(candidates, platforms) {
   for (const exactOnly of [true, false]) {
-    for (const platform of platforms) {
+    for (const platform of platforms || []) {
       let best = null;
       let bestScore = 0;
       for (const { anime, episode, source, explicit } of candidates) {
@@ -1956,6 +1956,13 @@ function matchSpilloverVariants(candidates, platforms) {
         }
       }
       if (best) return best;
+    }
+
+    // 平台偏好源缺少这个集号时，只能在同一季内编号组中回退到其它来源，
+    // 不能跳到其它集号去凑数。candidates 已由 byNumber 按同一编号分组。
+    if (platforms?.length) {
+      const fallback = candidates.find(candidate => !exactOnly || candidate.explicit);
+      if (fallback) return { resAnime: fallback.anime, resEpisode: fallback.episode };
     }
   }
   return null;
