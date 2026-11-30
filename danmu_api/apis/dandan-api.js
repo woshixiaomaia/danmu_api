@@ -584,10 +584,11 @@ export function checkEpisodeSatisfied(animesList, querySeason, queryEpisode, req
     anyPlatformHadData = true;
 
     if (!isEpisodeSatisfied) {
-      let totalValidEpisodes = Math.max(
-        seasonCapacities.get(querySeason) || 0,
-        contextCapacities.get(querySeason) || 0
-      );
+      // 只有当前结果确实包含目标季时，历史快照才可补足该季长度；
+      // 不能仅凭缓存里存在 S1，就让只有 S3 候选的 S1E1 请求提前结束。
+      let totalValidEpisodes = seasonCapacities.has(querySeason)
+        ? Math.max(seasonCapacities.get(querySeason) || 0, contextCapacities.get(querySeason) || 0)
+        : 0;
       let nextSeason = querySeason + 1;
       while (totalValidEpisodes < queryEpisode && seasonCapacities.has(nextSeason)) {
         // 后续季度必须在本次结果中确实有目标平台候选；历史快照只补当前起始季的长度。
@@ -2002,7 +2003,11 @@ function indexSeriesSeasons(variants, boundaries, matchesSeries, detailStore, ye
     const candidates = variantsBySeason.get(season);
     const index = indexSeasonEpisodes(candidates, offsets.get(season));
     if (index.groupsByAnime.size) indexes.set(season, index);
-    if (index.offset !== null && !offsets.has(season + 1)) offsets.set(season + 1, index.offset + index.length);
+    if (!offsets.has(season + 1)) {
+      // 季内编号（如 S1 的 1..12）本身不需要推断偏移，但仍必须把已知季长传递给下一季。
+      const baseOffset = index.offset ?? offsets.get(season) ?? 0;
+      offsets.set(season + 1, baseOffset + index.length);
+    }
   }
   return indexes;
 }
