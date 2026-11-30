@@ -1937,7 +1937,7 @@ function indexSeriesSeasons(variants, boundaries, matchesSeries, detailStore, ye
   const lastUnbounded = variants.reduce((last, { season }) => season > last && !boundaries?.some(entry => entry.order === season) ? season : last, 1);
   if (matchesSeries && lastUnbounded > 1) {
     for (const anime of relatedAnimeDetails(variants.map(variant => variant.anime), detailStore)) {
-      if (!anime.links?.length || anime.source === 'local' || isMovieMatchCandidate(anime) || !matchesSeries(anime) || !matchYear(anime, year)) continue;
+      if (getExplicitCandidateSeasons(anime).size > 1 || !anime.links?.length || anime.source === 'local' || isMovieMatchCandidate(anime) || !matchesSeries(anime) || !matchYear(anime, year)) continue;
       const season = resolveCandidateSeason(anime);
       if (season > lastUnbounded) continue;
       const episodes = filterEpisodesByTitle(anime.links);
@@ -1965,6 +1965,8 @@ function* matchingSeasonVariants(searchData, title, year, detailStore) {
   const normalizedTitle = normalizeTitleForMatch(title);
 
   for (const anime of searchData.animes) {
+    // 季号元数据冲突的候选不能参与跨季映射，否则别名可能绕过普通匹配的季号隔离。
+    if (getExplicitCandidateSeasons(anime).size > 1) continue;
     // 本地列表仅代表已上传的集数，不能用它推算整季长度并跨季顺延。
     if (anime.source === 'local') continue;
     const candidateTitles = [anime.animeTitle];
