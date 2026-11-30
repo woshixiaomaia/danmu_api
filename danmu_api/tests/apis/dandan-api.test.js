@@ -328,8 +328,8 @@ test('fallback matching prefers the candidate of the target season', async () =>
   // 季号仅出现在别名中时同样参与优先判断
   assert.equal(await matchFallback([secondSeason, thirdSeasonByAlias], 3), 2003);
 
-  // 无同季候选或未指定季号时保持原有取值顺序
-  assert.equal(await matchFallback([secondSeason], 3), 2001);
+  // 明确标注为其他季的候选不能作为普通兜底；未指定季号时仍保持原有取值顺序
+  assert.equal(await matchFallback([secondSeason], 3), null);
   assert.equal(await matchFallback([secondSeason, thirdSeason], null), 2001);
 });
 
