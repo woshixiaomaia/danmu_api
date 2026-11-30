@@ -293,7 +293,7 @@ test('EdgeOne screenshot regression: 39,633 comments remain complete after gzip'
     count: 39633,
     comments: Array.from({ length: 39633 }, (_, i) => ({
       p: `${i},1,16777215,[dandan]`,
-      m: '这是一条用于复现大量弹幕响应截断问题的测试弹幕内容，确保完整性',
+      m: '这是一条用于复现大量弹幕响应截断问题的测试弹幕内容，确保完整性，并模拟真实长文本弹幕占用更多响应空间',
       cid: i + 1,
     })),
   };
