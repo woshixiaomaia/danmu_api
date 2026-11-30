@@ -6,9 +6,9 @@ dotenv.config();
 
 import test from 'node:test';
 import assert from 'node:assert';
-import { extractTitleSeasonEpisode, buildSearchAnimeUrl, matchSeason, matchAniAndEp, fallbackMatchAniAndEp, filterSameEpisodeTitle, buildBangumiData, resolveEpisodeCount, applyEpisodeTitleFilter, filterEpisodesByTitle, filterEpisodesByEdition, classifyEpisodeEdition, detectExplicitEpisodeEdition, detectAnimeTitleEdition, withAvailableEpisodeCount, buildMatchScoring, resolveSegmentCommentCacheKey } from '../../apis/dandan-api.js';
+import { extractTitleSeasonEpisode, buildSearchAnimeUrl, matchSeason, matchAniAndEp, fallbackMatchAniAndEp, filterSameEpisodeTitle, buildBangumiData, resolveEpisodeCount, applyEpisodeTitleFilter, filterEpisodesByTitle, filterEpisodesByEdition, classifyEpisodeEdition, detectExplicitEpisodeEdition, detectAnimeTitleEdition, withAvailableEpisodeCount, buildMatchScoring, resolveSegmentCommentCacheKey, checkEpisodeSatisfied } from '../../apis/dandan-api.js';
 import { getSearchCache, setSearchCache } from '../../utils/cache-util.js';
-import { addFavorite, removeFavorite, saveFavorites } from '../../utils/favorite-util.js';
+import { addFavorite, removeFavorite, resolveFavoriteForSearchKeyword, saveFavorites } from '../../utils/favorite-util.js';
 import { Globals, globals } from '../../configs/globals.js';
 import { normalizeTitleForMatch } from '../../utils/common-util.js';
 import { urlPrefix } from '../helpers/context.js';
@@ -177,6 +177,24 @@ test('综艺未标明季数时允许匹配平台返回的任意季标题', () =>
   assert.equal(matchSeason(anime, '奔跑吧', 0), true);
   assert.equal(matchSeason({ ...anime, animeTitle: '王牌对王牌第9季(2025)【综艺】' }, '奔跑吧', 0), false);
 });
+test('明确第三季候选不得匹配《指环王：力量之戒》第一季', () => {
+  const queryTitle = '指环王：力量之戒';
+  const wrongSeason = {
+    animeTitle: '指环王：力量之戒 第三季(2026)【电视剧】 from renren',
+    source: 'renren',
+    aliases: [],
+  };
+  const firstSeason = {
+    animeTitle: '指环王：力量之戒 第一季(2022)【电视剧】 from renren',
+    source: 'renren',
+    aliases: [],
+  };
+
+  assert.equal(matchSeason(wrongSeason, queryTitle, 1), false);
+  assert.equal(matchSeason(firstSeason, queryTitle, 1), true);
+  assert.equal(matchSeason(wrongSeason, queryTitle, 3), true);
+});
+
 test('season matching unifies traditional and simplified titles', () => {
   const queryTitle = '无职转生 ～到了异世界就拿出真本事～';
 
@@ -198,6 +216,55 @@ test('season matching unifies traditional and simplified titles', () => {
   assert.equal(normalizeTitleForMatch('无职英雄 技能什么的毫无用处').includes(normalizeTitleForMatch(queryTitle)), false);
   assert.equal(matchSeason({ animeTitle: '无职英雄 技能什么的毫无用处(2025)', source: 'dandan' }, queryTitle, 3), false);
 });
+test('generic favorite snapshot from a later season must not satisfy an S1 search', () => {
+  Globals.init({ LOG_LEVEL: 'error', ENABLE_ANIME_EPISODE_FILTER: 'false', GROUP_MINUTE: '0', DANMU_LIMIT: '0', CONVERT_COLOR: 'default', BLOCKED_WORDS: '' });
+
+  const thirdSeason = {
+    animeId: 9303,
+    bangumiId: '9303',
+    animeTitle: '指环王：力量之戒 第三季(2026)【电视剧】 from renren',
+    aliases: [],
+    source: 'renren',
+    episodeCount: 8,
+    links: [{ id: '930301', title: 'E1【renren】', url: 'https://example.invalid/s3e1' }],
+  };
+  addFavorite('指环王：力量之戒', [thirdSeason], [thirdSeason]);
+  const favorite = resolveFavoriteForSearchKeyword('指环王：力量之戒_S1');
+  assert.ok(favorite, 'generic favorite is currently eligible for seasonal lookup');
+  assert.equal(checkEpisodeSatisfied(favorite.entry.results, 1, 1, new Map([[9303, thirdSeason]]), null), false,
+    'a generic favorite containing only S3 must be rejected for S1E1');
+  removeFavorite('指环王：力量之戒');
+});
+
+test('episode satisfaction must not treat a later season E1 as the requested season E1', () => {
+  Globals.init({ LOG_LEVEL: 'error', ENABLE_ANIME_EPISODE_FILTER: 'false', GROUP_MINUTE: '0', DANMU_LIMIT: '0', CONVERT_COLOR: 'default', BLOCKED_WORDS: '' });
+
+  const buildSeason = (animeId, season) => ({
+    animeId,
+    bangumiId: String(animeId),
+    animeTitle: `某多季剧 第${season}季(2026)【电视剧】from dandan`,
+    aliases: [],
+    source: 'dandan',
+    startDate: '2026-01-01T00:00:00.000Z',
+    episodeCount: 2,
+    links: [
+      { id: animeId * 10 + 1, title: '【测试源】第1集', url: `test-${animeId}-1` },
+      { id: animeId * 10 + 2, title: '【测试源】第2集', url: `test-${animeId}-2` },
+    ],
+  });
+
+  const firstSeason = buildSeason(9101, 1);
+  const thirdSeason = buildSeason(9103, 3);
+  const detailStore = new Map([[9101, firstSeason], [9103, thirdSeason]]);
+
+  assert.equal(checkEpisodeSatisfied([thirdSeason], 1, 1, detailStore, null), false,
+    'S3E1 must not satisfy an S1E1 search');
+  assert.equal(checkEpisodeSatisfied([firstSeason], 1, 1, detailStore, null), true,
+    'S1E1 should satisfy an S1E1 search');
+  assert.equal(checkEpisodeSatisfied([thirdSeason], 3, 1, detailStore, null), true,
+    'S3E1 should still satisfy an S3E1 search');
+});
+
 test('movie matching unifies traditional and simplified titles', async () => {
   Globals.init({ LOG_LEVEL: 'error' });
 
@@ -282,6 +349,88 @@ test('episode-number deduplication prefers the requested platform', () => {
     filterSameEpisodeTitle(episodes, { preferredPlatform: 'qq' }).map(item => item.episodeId),
     ['qq-1', 'imgo-2']
   );
+});
+
+test('an unscoped alias cannot make an explicitly third-season candidate match S01', async () => {
+  Globals.init({ REMEMBER_LAST_SELECT: 'true', LOG_LEVEL: 'error' });
+
+  const buildThirdSeason = (animeId, animeTitle, aliases) => ({
+    animeId,
+    bangumiId: String(animeId),
+    animeTitle,
+    aliases,
+    source: 'renren',
+    type: 'tvseries',
+    episodeCount: 12,
+    links: Array.from({ length: 12 }, (_, index) => ({
+      id: animeId * 100 + index + 1,
+      title: `【renren】 第${String(index + 1).padStart(2, '0')}集`,
+      url: `https://example.com/${animeId}/episode-${index + 1}`,
+    })),
+  });
+
+  const thirdSeasonWithBaseAlias = buildThirdSeason(
+    98732,
+    '指环王：力量之戒 第三季(2026)【电视剧】 from renren',
+    ['指环王：力量之戒']
+  );
+  const unscopedTitleWithThirdSeasonAlias = buildThirdSeason(
+    98733,
+    '指环王：力量之戒(2026)【电视剧】 from renren',
+    ['指环王：力量之戒 第三季']
+  );
+
+  for (const candidate of [thirdSeasonWithBaseAlias, unscopedTitleWithThirdSeasonAlias]) {
+    const result = await matchAniAndEp(
+      1,
+      1,
+      null,
+      { animes: [candidate], tmdbSeasonBoundaries: [{ order: 1, startEpisode: 1 }, { order: 2, startEpisode: 9 }, { order: 3, startEpisode: 17 }] },
+      '指环王：力量之戒',
+      new Request('http://localhost/api/v2/match'),
+      null,
+      String(candidate.animeId),
+      null,
+      new Map([[String(candidate.animeId), candidate]])
+    );
+
+    assert.equal(result.resAnime, null, `candidate ${candidate.animeId} must not match S01`);
+    assert.equal(result.resEpisode, null);
+  }
+
+  Globals.init({ REMEMBER_LAST_SELECT: 'false', LOG_LEVEL: 'error' });
+});
+
+test('remembered preference must not override an explicitly different season', async () => {
+  Globals.init({ REMEMBER_LAST_SELECT: 'true', LOG_LEVEL: 'error' });
+
+  const thirdSeason = {
+    animeId: 98731,
+    bangumiId: '98731',
+    animeTitle: '指环王：力量之戒 第三季(2026)【电视剧】 from renren',
+    aliases: [],
+    source: 'renren',
+    type: 'tvseries',
+    episodeCount: 1,
+    links: [{ id: 987311, title: '【renren】 第01集', url: 'https://example.com/season3/episode1' }],
+  };
+
+  const result = await matchAniAndEp(
+    1,
+    1,
+    null,
+    { animes: [thirdSeason] },
+    '指环王：力量之戒',
+    new Request('http://localhost/api/v2/match'),
+    null,
+    '98731',
+    null,
+    new Map([['98731', thirdSeason]])
+  );
+
+  assert.equal(result.resAnime, null);
+  assert.equal(result.resEpisode, null);
+  Globals.init({ REMEMBER_LAST_SELECT: 'false', LOG_LEVEL: 'error' });
 });
 
 test('normal matching keeps the requested platform and exact episode', async () => {
@@ -374,6 +523,25 @@ test('buildBangumiData 过滤开启时按过滤后的可用集数上报总集数
 
   assert.equal(result.bangumi.episodes.length, 10, '过滤后只剩 10 集正片');
   assert.equal(result.bangumi.seasons[0].episodeCount, 10, '总集数应与实际返回的集数一致');
+});
+
+test('buildBangumiData 从非本地来源标题保留明确的季度编号', () => {
+  Globals.init({ ENABLE_ANIME_EPISODE_FILTER: 'false', GROUP_MINUTE: '0', DANMU_LIMIT: '0', CONVERT_COLOR: 'default', BLOCKED_WORDS: '' });
+  const anime = {
+    animeId: 98731,
+    bangumiId: '98731',
+    animeTitle: '指环王：力量之戒 第三季(2026)【电视剧】 from renren',
+    aliases: [],
+    source: 'renren',
+    type: 'tvseries',
+    episodeCount: 1,
+    links: [{ id: 987311, title: '【renren】 第01集', url: 'https://example.com/season3/episode1' }],
+  };
+
+  const result = buildBangumiData(anime);
+
+  assert.equal(result.bangumi.seasons[0].name, 'Season 3', '非本地候选也应保留标题中明确标注的第三季');
+  assert.equal(result.bangumi.episodes[0].episodeNumber, '1', '不改变原有平台集号处理');
 });
 
 test('buildBangumiData 过滤关闭时保持平台声明的总集数', () => {
