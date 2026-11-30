@@ -180,7 +180,7 @@ test('favorite cache', async t => {
         timestamp: Date.now()
       });
 
-      assert.equal(getSearchCache('火影忍者_S1')[0].animeId, favoriteAnime.animeId);
+      assert.equal(getSearchCache('火影忍者_S1'), null, 'season-specific search must not reuse a generic favorite');
       assert.equal(getSearchCache('忍者')[0].animeId, searchAnimeResult.animeId);
 
       const response = await searchAnime(new URL('http://localhost/api/v2/search/anime?keyword=忍者'));
