@@ -1883,9 +1883,12 @@ function inferSeasonOffset(ranges) {
   const offsets = new Set();
   for (const range of ranges) {
     const count = range.numbers.size;
-    if (range.seasonScoped || range.first <= 1 || count < 2 || count < relativeEnd || range.unnumbered || range.last - range.first + 1 !== count) continue;
+    if (range.seasonScoped || range.first <= 1 || count < 2 || count < relativeEnd || range.unnumbered) continue;
     const mirror = relative.some(other => !other.unnumbered && other.last === count && other.numbers.size === count);
-    if (mirror || range.first > count) offsets.add(range.first - 1);
+    // 全剧连续编号可能缺集，不能要求 last-first+1 等于实际链接数。
+    // 若同一剧的前序季已提供相对编号范围，则后续来源从该范围之后开始，
+    // 即可用首个编号推导偏移；缺失集仍然保留为空洞，不会被压缩补齐。
+    if (mirror || (relative.length > 0 && range.first > relativeEnd)) offsets.add(range.first - 1);
   }
   return offsets.size === 1 ? [...offsets][0] : null;
 }
