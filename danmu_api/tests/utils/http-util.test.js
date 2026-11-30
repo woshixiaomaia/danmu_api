@@ -319,3 +319,5 @@ test('EdgeOne screenshot regression: 39,633 comments remain complete after gzip'
   assert.deepStrictEqual(decoded.comments[39632], payload.comments[39632]);
   assert.deepStrictEqual(decoded, payload, '解压后所有弹幕必须逐条完整保留');
 });
+
+// CI retrigger marker: request pull_request synchronize run.
