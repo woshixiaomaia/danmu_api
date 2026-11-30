@@ -1904,7 +1904,8 @@ function indexSeasonEpisodes(variants, knownOffset) {
   const byNumber = new Map();
   const groupsByAnime = new Map();
   const ranges = [];
-  let length = 0;
+  // 上下文快照可以补充季长，但其链接不能进入播放器候选。
+  const seasonNumbers = new Set();
   const catalogs = variants.map(({ anime, episodes, contextOnly }) => {
     const bySource = new Map();
     const tracks = episodes.map(episode => {
@@ -1940,7 +1941,7 @@ function indexSeasonEpisodes(variants, knownOffset) {
       for (const index of indices) {
         const { source, range } = tracks[index];
         const relativeNumber = explicit && !range.seasonScoped && offset !== null && range.first > offset ? number - offset : number;
-        length = Math.max(length, relativeNumber);
+        seasonNumbers.add(relativeNumber);
         if (contextOnly) continue;
         const key = `${relativeNumber}:${explicit}`;
         if (!relativeGroups.has(key)) relativeGroups.set(key, { number: relativeNumber, explicit, indices: [] });
@@ -1955,9 +1956,9 @@ function indexSeasonEpisodes(variants, knownOffset) {
   // 即使中间缺集，也不能把后续季整体提前（缺失的编号本身仍不会命中）。
   // 没有可靠偏移的稀疏目录仍只累计连续编号，避免凭空补齐缺集。
   let contiguousLength = 0;
-  while (byNumber.has(contiguousLength + 1)) contiguousLength++;
-  const maxNumber = byNumber.size ? Math.max(...byNumber.keys()) : 0;
-  length = offset !== null && offset > 0 && byNumber.has(1)
+  while (seasonNumbers.has(contiguousLength + 1)) contiguousLength++;
+  const maxNumber = seasonNumbers.size ? Math.max(...seasonNumbers) : 0;
+  const length = offset !== null && offset > 0 && seasonNumbers.has(1)
     ? maxNumber
     : contiguousLength;
   return { byNumber, groupsByAnime, length, offset };

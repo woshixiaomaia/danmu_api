@@ -327,7 +327,8 @@ function scoreFongmiEpisodeMatch(anime, episode, targetEpisode, index, useIndexB
   const episodeNum = useSeasonNumber ? seasonNumber : extractFongmiEpisodeNumber(episodeTitle);
   const episodeIndexNum = parseInt(episode?.episodeNumber || `${index + 1}`, 10);
   if (targetNum !== null && episodeNum !== null && targetNum === episodeNum) score += 7000;
-  if (targetNum !== null && Number.isFinite(episodeIndexNum) && targetNum === episodeIndexNum) score += 4000;
+  // 季内编号可用时，不再把原始 episodeNumber（可能是全剧连续号）当成季内号比较。
+  if (!useSeasonNumber && targetNum !== null && Number.isFinite(episodeIndexNum) && targetNum === episodeIndexNum) score += 4000;
 
   // 季数比对：目标与候选都带显式季号时严格区分（如"剧名 S02E05"应优先命中"第二季"条目）。
   // 集数加分对跨季同号集完全同分，胜负此前只由源返回顺序决定；这里同季加分、跨季重罚，
@@ -354,14 +355,31 @@ function resolveFongmiEpisodeTarget(catalogs, target) {
   if (number === null || extractFongmiSeasonNumber(target) !== null || extractDateDigits(normalized)) return target;
 
   const title = String(target).trim();
-  // 已经存在对应的季内编号时，优先保留该编号；这同时兼容“第2集”和 S02E02。
-  if (catalogs.some(({ data }) => (data?.bangumi?.episodes || []).some(episode => Number(episode.episodeNumber) === number))) {
-    return target;
+  // 先按完整源站标题定位；标题必须唯一，不能把“第14集预告”误当成“第14集”。
+  let resolved;
+  for (const { anime, data, seasonNumbers } of catalogs) {
+    for (const episode of data?.bangumi?.episodes || []) {
+      const relative = seasonNumbers?.get(episode.episodeId);
+      if (relative == null || (episode.episodeTitle !== title && stripEpisodePlatform(episode.episodeTitle) !== title)) continue;
+      const seasonEpisode = `S${resolveCandidateSeason(anime)}E${relative}`;
+      if (resolved && resolved !== seasonEpisode) return target;
+      resolved = seasonEpisode;
+    }
   }
+  if (resolved) return resolved;
 
-  // 当第二季使用全剧连续编号（如 13、14、15...）时，将其换算为季内编号。
-  // 只对第二季，或其前一季也在当前目录中的连续季链推算偏移；
-  // 不跨过缺失的季度推断偏移，避免第四季的原始第14集抢走第二季第14集。
+  // 已有对应的季内编号时保留它；不能用原始 episodeNumber 判断，
+  // 因为部分来源会把第二季第2集标成全剧第14集。
+  if (catalogs.some(({ data, seasonNumbers }) =>
+    (data?.bangumi?.episodes || []).some(episode => seasonNumbers?.get(episode.episodeId) === number)
+  )) return target;
+
+  // 只有规范的集/期号可参与全剧连续编号换算，带“预告”等后缀的标题不做数字猜测。
+  const canonicalEpisodeNumber = /^(?:第\\s*\\d+\\s*[集期话回]|(?:ep?)\\s*\\d+|\\d+)$/i.test(stripEpisodePlatform(title));
+  if (!canonicalEpisodeNumber) return target;
+
+  // 第二季全剧连续编号（如13、14、15）可换算为季内编号。
+  // 只在第二季或前一季也在目录中时推断，且要求原始编号连续，避免压缩缺集。
   const relativeMatches = [];
   for (const catalog of catalogs) {
     const { anime, data, seasonNumbers } = catalog;
@@ -377,9 +395,7 @@ function resolveFongmiEpisodeTarget(catalogs, target) {
     const isContinuous = rawNumbers.every((value, index) => index === 0 || value === rawNumbers[index - 1] + 1);
     if (!isContinuous) continue;
     const relative = number - rawNumbers[0] + 1;
-    const episode = data.bangumi.episodes.find(item =>
-      Number(item.episodeNumber) === relative && seasonNumbers.has(item.episodeId)
-    );
+    const episode = data.bangumi.episodes.find(item => seasonNumbers.get(item.episodeId) === relative);
     if (episode) relativeMatches.push({ season, relative });
   }
   if (relativeMatches.length) {
@@ -388,18 +404,7 @@ function resolveFongmiEpisodeTarget(catalogs, target) {
     return `S${season}E${relative}`;
   }
 
-  // 只有在季内编号与全剧偏移都无法定位时，才按唯一的源站原集名回退。
-  let resolved;
-  for (const { anime, data, seasonNumbers } of catalogs) {
-    for (const episode of data?.bangumi?.episodes || []) {
-      const relative = seasonNumbers?.get(episode.episodeId);
-      if (relative == null || (episode.episodeTitle !== title && stripEpisodePlatform(episode.episodeTitle) !== title)) continue;
-      const seasonEpisode = `S${resolveCandidateSeason(anime)}E${relative}`;
-      if (resolved && resolved !== seasonEpisode) return target;
-      resolved = seasonEpisode;
-    }
-  }
-  return resolved ?? target;
+  return target;
 }
 
 /**
