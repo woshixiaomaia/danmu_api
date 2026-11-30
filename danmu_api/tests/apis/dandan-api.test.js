@@ -216,6 +216,41 @@ test('season matching unifies traditional and simplified titles', () => {
   assert.equal(normalizeTitleForMatch('无职英雄 技能什么的毫无用处').includes(normalizeTitleForMatch(queryTitle)), false);
   assert.equal(matchSeason({ animeTitle: '无职英雄 技能什么的毫无用处(2025)', source: 'dandan' }, queryTitle, 3), false);
 });
+
+test('主标题与别名季号冲突的候选不能参与普通匹配、兜底或跨季顺延', async () => {
+  Globals.init({ LOG_LEVEL: 'error', REMEMBER_LAST_SELECT: 'false', USE_BANGUMI_DATA: 'false' });
+  const anime = {
+    animeId: 9140541,
+    bangumiId: '9140541',
+    animeTitle: '甲剧 第一季(2026)【电视剧】 from tencent',
+    aliases: ['甲剧 第三季', '甲剧'],
+    source: 'tencent',
+    type: 'tvseries',
+    episodeCount: 3,
+    links: [1, 2, 3].map(number => ({
+      id: 9140541 * 10 + number,
+      title: `【qq】第${number}集`,
+      url: `https://v.qq.com/example/${number}`,
+      episodeNumber: String(number),
+    })),
+  };
+  const searchData = { animes: [anime] };
+  const details = new Map([['9140541', anime]]);
+  const request = new Request('http://localhost/api/v2/match');
+
+  for (const season of [1, 3]) {
+    const direct = await matchAniAndEp(
+      season, 1, null, searchData, '甲剧', request, null, null, null, details
+    );
+    assert.equal(direct.resEpisode, null, `S${season} 不能命中季号冲突候选`);
+
+    const fallback = await fallbackMatchAniAndEp(
+      searchData, request, season, 1, null, '甲剧', null, null, null, details
+    );
+    assert.equal(fallback.resEpisode, null, `S${season} 兜底也不能命中季号冲突候选`);
+  }
+});
+
 test('generic favorite snapshot from a later season must not satisfy an S1 search', () => {
   Globals.init({ LOG_LEVEL: 'error', ENABLE_ANIME_EPISODE_FILTER: 'false', GROUP_MINUTE: '0', DANMU_LIMIT: '0', CONVERT_COLOR: 'default', BLOCKED_WORDS: '' });
 
