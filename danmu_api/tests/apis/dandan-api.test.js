@@ -216,6 +216,41 @@ test('season matching unifies traditional and simplified titles', () => {
   assert.equal(normalizeTitleForMatch('无职英雄 技能什么的毫无用处').includes(normalizeTitleForMatch(queryTitle)), false);
   assert.equal(matchSeason({ animeTitle: '无职英雄 技能什么的毫无用处(2025)', source: 'dandan' }, queryTitle, 3), false);
 });
+
+test('主标题与别名季号冲突的候选不能参与普通匹配、兜底或跨季顺延', async () => {
+  Globals.init({ LOG_LEVEL: 'error', REMEMBER_LAST_SELECT: 'false', USE_BANGUMI_DATA: 'false' });
+  const anime = {
+    animeId: 9140541,
+    bangumiId: '9140541',
+    animeTitle: '甲剧 第一季(2026)【电视剧】 from tencent',
+    aliases: ['甲剧 第三季', '甲剧'],
+    source: 'tencent',
+    type: 'tvseries',
+    episodeCount: 3,
+    links: [1, 2, 3].map(number => ({
+      id: 9140541 * 10 + number,
+      title: `【qq】第${number}集`,
+      url: `https://v.qq.com/example/${number}`,
+      episodeNumber: String(number),
+    })),
+  };
+  const searchData = { animes: [anime] };
+  const details = new Map([['9140541', anime]]);
+  const request = new Request('http://localhost/api/v2/match');
+
+  for (const season of [1, 3]) {
+    const direct = await matchAniAndEp(
+      season, 1, null, searchData, '甲剧', request, null, null, null, details
+    );
+    assert.equal(direct.resEpisode, null, `S${season} 不能命中季号冲突候选`);
+
+    const fallback = await fallbackMatchAniAndEp(
+      searchData, request, season, 1, null, '甲剧', null, null, null, details
+    );
+    assert.equal(fallback.resEpisode, null, `S${season} 兜底也不能命中季号冲突候选`);
+  }
+});
+
 test('generic favorite snapshot from a later season must not satisfy an S1 search', () => {
   Globals.init({ LOG_LEVEL: 'error', ENABLE_ANIME_EPISODE_FILTER: 'false', GROUP_MINUTE: '0', DANMU_LIMIT: '0', CONVERT_COLOR: 'default', BLOCKED_WORDS: '' });
 
@@ -226,7 +261,7 @@ test('generic favorite snapshot from a later season must not satisfy an S1 searc
     aliases: [],
     source: 'renren',
     episodeCount: 8,
-    links: [{ id: '930301', title: 'E1【renren】', url: 'https://example.invalid/s3e1' }],
+    links: [{ id: 930301, title: 'E1【renren】', url: 'https://example.invalid/s3e1' }],
   };
   addFavorite('指环王：力量之戒', [thirdSeason], [thirdSeason]);
   const favorite = resolveFavoriteForSearchKeyword('指环王：力量之戒_S1');
@@ -328,8 +363,8 @@ test('fallback matching prefers the candidate of the target season', async () =>
   // 季号仅出现在别名中时同样参与优先判断
   assert.equal(await matchFallback([secondSeason, thirdSeasonByAlias], 3), 2003);
 
-  // 无同季候选或未指定季号时保持原有取值顺序
-  assert.equal(await matchFallback([secondSeason], 3), 2001);
+  // 明确标注为其他季的候选不能作为普通兜底；未指定季号时仍保持原有取值顺序
+  assert.equal(await matchFallback([secondSeason], 3), null);
   assert.equal(await matchFallback([secondSeason, thirdSeason], null), 2001);
 });
 

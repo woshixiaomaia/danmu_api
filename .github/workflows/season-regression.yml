@@ -1,0 +1,32 @@
+name: Season regression tests
+
+on:
+  pull_request:
+    paths:
+      - 'danmu_api/apis/dandan-api.js'
+      - 'danmu_api/tests/apis/dandan-api.test.js'
+      - 'package.json'
+      - '.github/workflows/season-regression.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  season-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run focused offline season regression tests
+        run: npm run test:season-regression
