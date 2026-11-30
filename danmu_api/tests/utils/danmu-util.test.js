@@ -240,7 +240,7 @@ test('convertToDanmakuJson XML 输入惰性解析且兼容空 XML', () => {
 
 test('convertToDanmakuJson 大量 XML 弹幕完整转换', () => {
   Globals.init({ GROUP_MINUTE: '0', DANMU_LIMIT: '0', CONVERT_COLOR: 'default', BLOCKED_WORDS: '' });
-  const count = 25000;
+  const count = 210000;
   const largeXml = '<i>' + Array.from({ length: count }, (_, index) =>
     `<d p="${(index / 10).toFixed(1)},1,25,16777215,0,0,0,${index}">弹幕${index}</d>`
   ).join('') + '</i>';
@@ -253,7 +253,7 @@ test('convertToDanmakuJson 大量 XML 弹幕完整转换', () => {
 
 test('convertToDanmakuJson 大量 XML 弹幕保留时间与顺序', () => {
   Globals.init({ GROUP_MINUTE: '0', DANMU_LIMIT: '0', CONVERT_COLOR: 'default', BLOCKED_WORDS: '' });
-  const count = 25000;
+  const count = 210000;
   const xml = '<i>' + Array.from({ length: count }, (_, index) =>
     `<d p="${(index / 10).toFixed(1)},1,25,16777215,0,0,0,${index}">顺序检查${index}</d>`
   ).join('') + '</i>';
@@ -278,9 +278,9 @@ test('convertToDanmakuJson preserves black (zero) color for 4K danmaku', () => {
 });
 
 
-test('formatDanmuResponse caps every video response at 5000 comments without mutating cached data', async () => {
+test('formatDanmuResponse caps every video response at 10000 comments without mutating cached data', async () => {
   Globals.init({ DANMU_OUTPUT_FORMAT: 'json' });
-  const comments = Array.from({ length: 5005 }, (_, index) => ({
+  const comments = Array.from({ length: 10005 }, (_, index) => ({
     p: `${index}.00,1,16777215,[test]`,
     m: `弹幕${index}`,
   }));
@@ -289,16 +289,16 @@ test('formatDanmuResponse caps every video response at 5000 comments without mut
   const response = formatDanmuResponse(original, 'json');
   const body = await response.json();
 
-  assert.strictEqual(MAX_DANMU_PER_RESPONSE, 5000);
-  assert.strictEqual(body.count, 5000);
-  assert.strictEqual(body.comments.length, 5000);
+  assert.strictEqual(MAX_DANMU_PER_RESPONSE, 10000);
+  assert.strictEqual(body.count, 10000);
+  assert.strictEqual(body.comments.length, 10000);
   assert.strictEqual(body.comments[0].m, '弹幕0');
   assert.strictEqual(body.comments[9999].m, '弹幕9999');
-  assert.strictEqual(original.count, 5005);
-  assert.strictEqual(original.comments.length, 5005);
+  assert.strictEqual(original.count, 10005);
+  assert.strictEqual(original.comments.length, 10005);
 });
 
-test('formatDanmuResponse keeps all comments when the video has fewer than 5000', async () => {
+test('formatDanmuResponse keeps all comments when the video has fewer than 10000', async () => {
   Globals.init({ DANMU_OUTPUT_FORMAT: 'json' });
   const response = formatDanmuResponse({
     count: 2,
