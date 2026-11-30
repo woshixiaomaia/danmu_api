@@ -345,4 +345,33 @@ test('EdgeOne gzip initialization failure throws instead of returning an oversiz
   }
 });
 
+
+test('EdgeOne asynchronous gzip stream failure is caught before response is returned', async () => {
+  const originalCompressionStream = globalThis.CompressionStream;
+  const request = new Request('https://example.com/api/v2/comment/1', {
+    headers: { 'accept-encoding': 'gzip' },
+  });
+  try {
+    globalThis.CompressionStream = class {
+      constructor() {
+        return new TransformStream({
+          transform(_chunk, controller) {
+            controller.error(new Error('mock asynchronous gzip stream failure'));
+          },
+        });
+      }
+    };
+    await assert.rejects(
+      compressResponseForEdgeOne(new Response('{"comments":[]}', {
+        headers: { 'content-type': 'application/json' },
+      }), request, 'edgeone'),
+      (error) => error.message === 'EdgeOne gzip response compression failed'
+        && error.cause?.message === 'mock asynchronous gzip stream failure',
+      '异步压缩失败必须在响应头返回前被捕获',
+    );
+  } finally {
+    globalThis.CompressionStream = originalCompressionStream;
+  }
+});
+
 // CI retrigger marker: request pull_request synchronize run.
