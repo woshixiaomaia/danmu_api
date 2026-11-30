@@ -767,7 +767,19 @@ function escapeXmlText(str) {
 }
 
 // 根据格式参数返回弹幕数据
+const MAX_DANMU_PER_VIDEO = 5000;
+
 export function formatDanmuResponse(danmuData, queryFormat) {
+  // 每个视频最多返回 5000 条，避免大体积 JSON 在客户端加载时被截断。
+  // 只裁剪最终响应副本，不修改缓存或调用方持有的原始弹幕数组。
+  if (danmuData && typeof danmuData === 'object'
+    && Array.isArray(danmuData.comments)
+    && danmuData.comments.length > MAX_DANMU_PER_VIDEO) {
+    const comments = danmuData.comments.slice(0, MAX_DANMU_PER_VIDEO);
+    log('info', `[system] [danmu] response limited from ${danmuData.comments.length} to ${comments.length} comments`);
+    danmuData = { ...danmuData, count: comments.length, comments };
+  }
+
   // 确定最终使用的格式：查询参数 > 环境变量 > 默认值
   let format = queryFormat || globals.danmuOutputFormat;
   format = format.toLowerCase();
