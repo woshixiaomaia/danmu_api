@@ -354,10 +354,44 @@ function resolveFongmiEpisodeTarget(catalogs, target) {
   if (number === null || extractFongmiSeasonNumber(target) !== null || extractDateDigits(normalized)) return target;
 
   const title = String(target).trim();
+  // 已经存在对应的季内编号时，优先保留该编号；这同时兼容“第2集”和 S02E02。
+  if (catalogs.some(({ data }) => (data?.bangumi?.episodes || []).some(episode => Number(episode.episodeNumber) === number))) {
+    return target;
+  }
+
+  // 当第二季使用全剧连续编号（如 13、14、15...）时，将其换算为季内编号。
+  // 只对第二季，或其前一季也在当前目录中的连续季链推算偏移；
+  // 不跨过缺失的季度推断偏移，避免第四季的原始第14集抢走第二季第14集。
+  const relativeMatches = [];
+  for (const catalog of catalogs) {
+    const { anime, data, seasonNumbers } = catalog;
+    const season = resolveCandidateSeason(anime);
+    if (!seasonNumbers?.size || !data?.bangumi?.episodes?.length) continue;
+    const rawNumbers = data.bangumi.episodes
+      .map(episode => extractFongmiEpisodeNumber(episode.episodeTitle))
+      .filter(value => value !== null)
+      .sort((a, b) => a - b);
+    if (!rawNumbers.length || rawNumbers[0] <= 1) continue;
+    const hasPreviousSeason = catalogs.some(item => resolveCandidateSeason(item.anime) === season - 1);
+    if (season !== 2 && !hasPreviousSeason) continue;
+    const isContinuous = rawNumbers.every((value, index) => index === 0 || value === rawNumbers[index - 1] + 1);
+    if (!isContinuous) continue;
+    const relative = number - rawNumbers[0] + 1;
+    const episode = data.bangumi.episodes.find(item =>
+      Number(item.episodeNumber) === relative && seasonNumbers.has(item.episodeId)
+    );
+    if (episode) relativeMatches.push({ season, relative });
+  }
+  if (relativeMatches.length) {
+    relativeMatches.sort((a, b) => a.season - b.season);
+    const { season, relative } = relativeMatches[0];
+    return `S${season}E${relative}`;
+  }
+
+  // 只有在季内编号与全剧偏移都无法定位时，才按唯一的源站原集名回退。
   let resolved;
   for (const { anime, data, seasonNumbers } of catalogs) {
     for (const episode of data?.bangumi?.episodes || []) {
-      if (Number(episode.episodeNumber) === number) return target;
       const relative = seasonNumbers?.get(episode.episodeId);
       if (relative == null || (episode.episodeTitle !== title && stripEpisodePlatform(episode.episodeTitle) !== title)) continue;
       const seasonEpisode = `S${resolveCandidateSeason(anime)}E${relative}`;
