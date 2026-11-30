@@ -1989,8 +1989,11 @@ function indexSeriesSeasons(variants, boundaries, matchesSeries, detailStore, ye
       ...relatedAnimeDetails(anchors, detailStore),
       ...collectRelatedSeasonSnapshots(anchors, detailStore),
     ]);
+    // 关联详情可能包含同名外传；它们不能作为正传跨季长度的上下文。
+    const anchorSeriesKeys = new Set(anchors.map(getSeriesTitleKey).filter(Boolean));
     for (const anime of related) {
-      if (!anime.links?.length || anime.source === 'local' || isMovieMatchCandidate(anime) || !matchesSeries(anime) || !matchYear(anime, year)) continue;
+      if (!anime.links?.length || anime.source === 'local' || isMovieMatchCandidate(anime) ||
+          !anchorSeriesKeys.has(getSeriesTitleKey(anime)) || !matchesSeries(anime) || !matchYear(anime, year)) continue;
       const season = resolveCandidateSeason(anime);
       if (season > lastUnbounded) continue;
       const episodes = filterEpisodesByTitle(anime.links);
