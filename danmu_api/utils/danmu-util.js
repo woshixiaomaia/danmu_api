@@ -767,7 +767,7 @@ function escapeXmlText(str) {
 }
 
 // 单次视频弹幕响应上限，避免 EdgeOne 大响应被截断。
-export const MAX_DANMU_PER_RESPONSE = 10000;
+export const MAX_DANMU_PER_RESPONSE = 5000;
 
 function limitDanmuResponse(danmuData) {
   if (!danmuData || typeof danmuData !== 'object' || !Array.isArray(danmuData.comments)) {
