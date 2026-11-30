@@ -897,7 +897,7 @@ export async function handleRequestWithTrace(req, env, deployPlatform, clientIp,
   return runWithTrace(trace, async () => {
     try {
       const rawResponse = await handleRequest(req, env, deployPlatform, clientIp);
-      const response = compressResponseForEdgeOne(rawResponse, req, deployPlatform);
+      const response = await compressResponseForEdgeOne(rawResponse, req, deployPlatform);
       trace.statusCode = response?.status ?? null;
       // 列表据此直接区分成败，不必逐条打开详情
       const record = globals.reqRecords.find(item => item.requestId === trace.id);
