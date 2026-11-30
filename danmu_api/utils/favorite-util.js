@@ -78,6 +78,7 @@ export function resolveFavoriteForSearchKeyword(keyword) {
   if (!queryTitle) return null;
 
   for (const [favoriteKeyword, entry] of globals.favoriteCache.entries()) {
+    // 搜索收藏仅允许完整标题相等；短关键词不能复用更长剧名的收藏。
     if (stripSeasonSuffix(favoriteKeyword) === queryTitle || getEntryTitles(favoriteKeyword, entry).includes(queryTitle)) {
       return { keyword: favoriteKeyword, entry };
     }
