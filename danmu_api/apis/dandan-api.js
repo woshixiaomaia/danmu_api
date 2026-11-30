@@ -590,10 +590,8 @@ export function checkEpisodeSatisfied(animesList, querySeason, queryEpisode, req
       );
       let nextSeason = querySeason + 1;
       while (totalValidEpisodes < queryEpisode && seasonCapacities.has(nextSeason)) {
-        totalValidEpisodes += Math.max(
-          seasonCapacities.get(nextSeason) || 0,
-          contextCapacities.get(nextSeason) || 0
-        );
+        // 后续季度必须在本次结果中确实有目标平台候选；历史快照只补当前起始季的长度。
+        totalValidEpisodes += seasonCapacities.get(nextSeason) || 0;
         nextSeason++;
       }
 
