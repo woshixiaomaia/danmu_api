@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getBangumi, matchAnime, searchEpisodes } from '../../apis/dandan-api.js';
+import { extractTitleSeasonEpisode, getBangumi, matchAnime, searchEpisodes } from '../../apis/dandan-api.js';
 import { getFongmiDanmaku } from '../../apis/clients/fongmi-api.js';
 import { Globals } from '../../configs/globals.js';
 import { setSearchCache } from '../../utils/cache-util.js';
@@ -29,6 +29,14 @@ async function match(fileName) {
   const request = new Request('http://localhost/api/v2/match', { method: 'POST', body: JSON.stringify({ fileName }) });
   return (await matchAnime(new URL(request.url), request, 'offline')).json();
 }
+
+test('中文剧名解析不会把 SxxExx 集数标记重新吞进剧名', async () => {
+  resetFavoriteState({ LOG_LEVEL: 'error' });
+  const parsed = await extractTitleSeasonEpisode('力量之戒 S01E01');
+  assert.equal(parsed.title, '力量之戒');
+  assert.equal(parsed.season, 1);
+  assert.equal(parsed.episode, 1);
+});
 
 async function searchEpisode(title, number) {
   const url = new URL('http://localhost/api/v2/search/episodes');

@@ -2520,7 +2520,7 @@ export async function extractTitleSeasonEpisode(cleanFileName) {
     // 3. 自动去掉后面的年份、技术参数等垃圾
 
     // 情况1：开头是中文（最常见的中文字幕组文件名）
-    const chineseStart = title.match(/^[\u4e00-\u9fa5·]+[^.\r\n]*/); // 允许中文后面紧跟非.符号，如 亲爱的X、宇宙Marry Me?
+    const chineseStart = title.match(/^[\u4e00-\u9fa5·]+(?:(?![.\r\n]|\s+S\d+E\d+)[^\r\n])*/i); // 允许中文后面紧跟非.符号，如 亲爱的X、宇宙Marry Me?
     if (chineseStart) {
       title = chineseStart[0];
     }
