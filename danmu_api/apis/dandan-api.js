@@ -2054,11 +2054,14 @@ function findCrossSeasonEpisodeMap(searchData, title, year, season, episode, pla
     const seasonEpisodeTotal = (boundaryCount && boundaryCount > 0) ? boundaryCount : allEps.length;
 
     let absoluteMatch = null;
-    for (const ep of allEps) {
-      const extNum = extractEpisodeNumberFromTitle(ep.episodeTitle);
-      if (extNum === episode) { 
-        absoluteMatch = ep;
-        break;
+    // 原始集号只用于请求季本身；后续季必须使用扣除前季长度后的季内集号。
+    if (currentSeason === season) {
+      for (const ep of allEps) {
+        const extNum = extractEpisodeNumberFromTitle(ep.episodeTitle);
+        if (extNum === episode) {
+          absoluteMatch = ep;
+          break;
+        }
       }
     }
 
