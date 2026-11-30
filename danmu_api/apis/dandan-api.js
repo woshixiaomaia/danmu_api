@@ -1972,7 +1972,12 @@ function indexSeriesSeasons(variants, boundaries, matchesSeries, detailStore, ye
   const siblings = [];
   const lastUnbounded = variants.reduce((last, { season }) => season > last && !boundaries?.some(entry => entry.order === season) ? season : last, 1);
   if (matchesSeries && lastUnbounded > 1) {
-    for (const anime of relatedAnimeDetails(variants.map(variant => variant.anime), detailStore)) {
+    const anchors = variants.map(variant => variant.anime);
+    const related = new Set([
+      ...relatedAnimeDetails(anchors, detailStore),
+      ...collectRelatedSeasonSnapshots(anchors, detailStore),
+    ]);
+    for (const anime of related) {
       if (!anime.links?.length || anime.source === 'local' || isMovieMatchCandidate(anime) || !matchesSeries(anime) || !matchYear(anime, year)) continue;
       const season = resolveCandidateSeason(anime);
       if (season > lastUnbounded) continue;
