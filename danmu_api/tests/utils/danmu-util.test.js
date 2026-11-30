@@ -303,6 +303,6 @@ test('formatDanmuResponse leaves videos with 15000 or fewer comments unchanged',
     p: `${index},1,16777215,[test]`, m: `弹幕${index}`, cid: index + 1,
   }));
   const payload = await formatDanmuResponse({ count: comments.length, comments }, 'json').json();
-  assert.equal(payload.count, 5000);
-  assert.equal(payload.comments.length, 5000);
+  assert.equal(payload.count, 15000);
+  assert.equal(payload.comments.length, 15000);
 });
