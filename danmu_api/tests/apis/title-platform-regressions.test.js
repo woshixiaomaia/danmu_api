@@ -377,6 +377,15 @@ test('没有第一季和 TMDB 边界时，保留连续全剧编号的本季匹�
   assert.equal((await match('甲剧 S02E13')).matches[0]?.episodeId, second.links[0].id);
 });
 
+test('跨季匹配不使用后续季的原始同号集数', async () => {
+  const first = numberedSeason('甲剧 第一季', 915001, 1, 2);
+  const second = numberedSeason('甲剧 第二季', 915002, 1, 4);
+  const third = numberedSeason('甲剧 第三季', 915003, 1, 3);
+  seedSeasonMatch([first, second, third], '甲剧->qq');
+  assert.equal((await match('甲剧 S01E01')).matches[0]?.episodeId, first.links[0].id);
+  assert.equal((await match('甲剧 S02E01')).matches[0]?.episodeId, second.links[0].id);
+});
+
 test('请求第二季时，裸剧名的第一季不能截走跨季匹配', async () => {
   const first = numberedSeason('甲剧', 914051, 1, 12);
   const second = numberedSeason('甲剧 第二季', 914052, 1, 4);
