@@ -573,7 +573,7 @@ export function checkEpisodeSatisfied(animesList, querySeason, queryEpisode, req
     // 不同来源/不同快照可以提供更完整的季长，但这些快照不参与直接集数命中。
     for (const anime of contextSnapshots) {
       if (isMovieMatchCandidate(anime) || anime.source === 'local') continue;
-      const episodes = filterEpisodesByTitle(anime.links);
+      const episodes = filterSameEpisodeTitle(filterEpisodesByTitle(anime.links));
       if (!episodes.length) continue;
       const sNum = resolveCandidateSeason(anime);
       const currentMax = contextCapacities.get(sNum) || 0;
@@ -1888,6 +1888,7 @@ function inferSeasonOffset(ranges) {
     // 没有前季片单时，只有明确的第二季、且单一来源给出完整连续的全剧编号，
     // 才能从首个编号推导季内偏移。稀疏编号或多来源不一致时保持未知，避免压缩缺集。
     const standaloneSecondSeason = relative.length === 0 && range.season === 2 &&
+      range.numbers.size >= 2 && range.first > range.numbers.size &&
       range.numbers.size === range.last - range.first + 1;
     if (mirror || standaloneSecondSeason || (relative.length > 0 && range.first > relativeEnd)) offsets.add(range.first - 1);
   }
@@ -1950,6 +1951,10 @@ function indexSeasonEpisodes(variants, knownOffset) {
     }
     if (!contextOnly) groupsByAnime.set(anime, [...relativeGroups.values()]);
   }
+  // 只累计从季内第 1 集开始的连续编号；稀疏编号不能用最大编号或条目数填补缺集。
+  let contiguousLength = 0;
+  while (byNumber.has(contiguousLength + 1)) contiguousLength++;
+  length = contiguousLength;
   return { byNumber, groupsByAnime, length, offset };
 }
 
