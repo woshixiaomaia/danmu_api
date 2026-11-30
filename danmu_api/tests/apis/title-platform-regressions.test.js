@@ -157,7 +157,7 @@ test('同剧裸季号仅在跨季顺延时参与，不会提前匹配下一季�
   const other = makeAnime('庆余年外传2(2024)【电视剧】from tencent', 914016, 'tencent', labels);
   for (const [records, expected] of [[[first, other, second], second], [[first, other], null]]) {
     seed('庆余年', records, '庆余年->qq');
-    Globals.logLevel = 'info';
+    Globals.envs.logLevel = 'info';
     addFavorite('庆余年_S1', records.map(favoriteSearchResult), records);
     const result = await match('庆余年 S01E03');
     assert.equal(result.matches[0]?.episodeId, expected?.links[0].id);
@@ -316,7 +316,7 @@ test('无 TMDB 边界时，同一季的不同来源编号只计算一次季长',
     const second = makeAnime('庆余年2', 914042, '360', links);
     const records = [first, second, third];
     seed('庆余年', records, '庆余年->qq', { USE_BANGUMI_DATA: 'false' });
-    Globals.logLevel = 'info';
+    Globals.envs.logLevel = 'info';
     addFavorite('庆余年_S1', records.map(favoriteSearchResult), records);
     for (const [index, link] of third.links.entries()) {
       assert.equal((await match(`庆余年 S01E${String(9 + index).padStart(2, '0')}`)).matches[0]?.episodeId, link.id);
@@ -412,7 +412,7 @@ test('显式 S02E03 不扣前季长度，首选源缺集时只回退到同一集
   for (const labels of [[...qq, ...mango], [...mango, ...qq], qq]) {
     const second = makeAnime('甲剧 第二季', 914072, '360', labels);
     seedSeasonMatch([first, second], '甲剧->qq');
-    Globals.logLevel = 'info';
+    Globals.envs.logLevel = 'info';
     for (const number of [1, 2, 3, 6]) {
       const expected = second.links.find(link => link.title === (number < 3 ? mango[number - 1] : qq[number - 3]));
       for (const request of [`S02E0${number}`, `S01E0${number + 2}`]) {
