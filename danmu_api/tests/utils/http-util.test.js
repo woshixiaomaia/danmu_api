@@ -217,7 +217,7 @@ test('EdgeOne 大型 JSON 响应在客户端支持时使用 gzip 压缩', async 
     headers: { 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(rawJson)), vary: 'Origin' },
   });
 
-  const compressed = compressResponseForEdgeOne(original, request, 'edgeone');
+  const compressed = await compressResponseForEdgeOne(original, request, 'edgeone');
   assert.strictEqual(compressed.status, 206, '保留原状态码');
   assert.strictEqual(compressed.headers.get('content-encoding'), 'gzip');
   assert.strictEqual(compressed.headers.has('content-length'), false, '压缩后移除过期长度');
@@ -239,13 +239,13 @@ test('EdgeOne gzip 不支持时保持原响应，且其他部署不受影响', a
   });
   const plainRequest = new Request('https://example.com/api');
 
-  const nonEdgeOne = compressResponseForEdgeOne(makeResponse(), gzipRequest, 'cloudflare');
+  const nonEdgeOne = await compressResponseForEdgeOne(makeResponse(), gzipRequest, 'cloudflare');
   assert.strictEqual(nonEdgeOne.headers.has('content-encoding'), false, 'Cloudflare/其他部署不改变');
 
-  const noGzip = compressResponseForEdgeOne(makeResponse(), plainRequest, 'edgeone');
+  const noGzip = await compressResponseForEdgeOne(makeResponse(), plainRequest, 'edgeone');
   assert.strictEqual(noGzip.headers.has('content-encoding'), false, '客户端未声明 gzip 时不压缩');
 
-  const zeroQuality = compressResponseForEdgeOne(
+  const zeroQuality = await compressResponseForEdgeOne(
     makeResponse(),
     new Request('https://example.com/api', { headers: { 'accept-encoding': 'gzip;q=0' } }),
     'edgeone',
@@ -272,7 +272,7 @@ test('EdgeOne 在 CompressionStream 不可用时使用 Node zlib gzip，避免�
   const originalCompressionStream = globalThis.CompressionStream;
   try {
     globalThis.CompressionStream = undefined;
-    const response = compressResponseForEdgeOne(new Response(rawJson, {
+    const response = await compressResponseForEdgeOne(new Response(rawJson, {
       headers: { 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(rawJson)) },
     }), request, 'edgeone');
 
@@ -304,7 +304,7 @@ test('EdgeOne screenshot regression: 39,633 comments remain complete after gzip'
   const request = new Request('https://example.com/api/v2/comment/1', {
     headers: { 'accept-encoding': 'gzip, deflate, br' },
   });
-  const response = compressResponseForEdgeOne(new Response(rawJson, {
+  const response = await compressResponseForEdgeOne(new Response(rawJson, {
     headers: { 'content-type': 'application/json' },
   }), request, 'edgeone');
 
@@ -321,7 +321,7 @@ test('EdgeOne screenshot regression: 39,633 comments remain complete after gzip'
 });
 
 
-test('EdgeOne gzip initialization failure throws instead of returning an oversized plain response', () => {
+test('EdgeOne gzip initialization failure throws instead of returning an oversized plain response', async () => {
   const originalCompressionStream = globalThis.CompressionStream;
   const request = new Request('https://example.com/api/v2/comment/1', {
     headers: { 'accept-encoding': 'gzip' },
@@ -332,8 +332,8 @@ test('EdgeOne gzip initialization failure throws instead of returning an oversiz
         throw new Error('mock gzip initialization failure');
       }
     };
-    assert.throws(
-      () => compressResponseForEdgeOne(new Response('{"comments":[]}', {
+    await assert.rejects(
+      compressResponseForEdgeOne(new Response('{"comments":[]}', {
         headers: { 'content-type': 'application/json' },
       }), request, 'edgeone'),
       (error) => error.message === 'EdgeOne gzip response compression failed'
