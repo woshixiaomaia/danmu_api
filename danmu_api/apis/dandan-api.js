@@ -2020,6 +2020,7 @@ function indexSeriesSeasons(variants, boundaries, matchesSeries, detailStore, ye
 
 function* matchingSeasonVariants(searchData, title, year, detailStore) {
   const normalizedTitle = normalizeTitleForMatch(title);
+  const seriesTitleKey = getSeriesTitleKey(title);
 
   for (const anime of searchData.animes) {
     // 本地列表仅代表已上传的集数，不能用它推算整季长度并跨季顺延。
@@ -2030,6 +2031,10 @@ function* matchingSeasonVariants(searchData, title, year, detailStore) {
     let isBaseMatch = false;
     for (const candTitle of candidateTitles) {
       if (!candTitle) continue;
+      // 跨季长度只能由同一正传系列的季条目贡献。简单 includes 会把“外传/特别篇”
+      // 当成正传候选，进而污染季长并把后续季的集数提前映射到外传。
+      const candidateSeriesKey = getSeriesTitleKey(candTitle);
+      if (candidateSeriesKey !== seriesTitleKey) continue;
       if (normalizeTitleForMatch(candTitle).includes(normalizedTitle)) {
         if (!matchYear(anime, year)) continue;
         isBaseMatch = true;
