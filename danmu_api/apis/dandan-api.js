@@ -2053,21 +2053,22 @@ function findCrossSeasonEpisodeMap(searchData, title, year, season, episode, pla
     const allEps = seasonData.episodes;
     const seasonEpisodeTotal = (boundaryCount && boundaryCount > 0) ? boundaryCount : allEps.length;
 
+    // 原始请求集号只用于请求季本身的标题核验。
+    // 进入后续季后必须使用扣除前季长度后的 currentTargetEpisode，
+    // 否则 S02E01 可能因第三季也有“第1集”而误命中第三季。
     let absoluteMatch = null;
-    for (const ep of allEps) {
-      const extNum = extractEpisodeNumberFromTitle(ep.episodeTitle);
-      if (extNum === episode) { 
-        absoluteMatch = ep;
-        break;
+    if (currentSeason === season) {
+      for (const ep of allEps) {
+        const extNum = extractEpisodeNumberFromTitle(ep.episodeTitle);
+        if (extNum === episode) {
+          absoluteMatch = ep;
+          break;
+        }
       }
     }
 
-    if (absoluteMatch) {
-      if (platform && getPlatformMatchScore(extractEpisodeTitle(absoluteMatch.episodeTitle), platform) === 0) {
-          currentSeason++;
-          continue;
-      }
-      log("info", `[system] [spillover] 跨季溢出查找命中 (按绝对标题数字) -> 所在季：S${currentSeason} 集标题：${absoluteMatch.episodeTitle}`);
+    if (absoluteMatch && (!platform || getPlatformMatchScore(extractEpisodeTitle(absoluteMatch.episodeTitle), platform) > 0)) {
+      log("info", `[system] [spillover] 跨季溢出查找命中 (按请求季标题数字) -> 所在季：S${currentSeason} 集标题：${absoluteMatch.episodeTitle}`);
       bestRes = {
         anime: seasonData.anime,
         episode: absoluteMatch,
@@ -2080,6 +2081,9 @@ function findCrossSeasonEpisodeMap(searchData, title, year, season, episode, pla
       const targetEp = allEps[currentTargetEpisode - 1];
       if (targetEp) {
         if (platform && getPlatformMatchScore(extractEpisodeTitle(targetEp.episodeTitle), platform) === 0) {
+          // 当前请求集号仍在本季范围内，平台不匹配不能跳到下一季借同号集数。
+          if (currentTargetEpisode <= seasonEpisodeTotal) break;
+          currentTargetEpisode -= seasonEpisodeTotal;
           currentSeason++;
           continue;
         }
@@ -2097,6 +2101,8 @@ function findCrossSeasonEpisodeMap(searchData, title, year, season, episode, pla
     if (currentTargetEpisode <= seasonEpisodeTotal) {
       const targetEp = allEps[allEps.length - 1];
       if (platform && getPlatformMatchScore(extractEpisodeTitle(targetEp.episodeTitle), platform) === 0) {
+          if (currentTargetEpisode <= seasonEpisodeTotal) break;
+          currentTargetEpisode -= seasonEpisodeTotal;
           currentSeason++;
           continue;
       }
