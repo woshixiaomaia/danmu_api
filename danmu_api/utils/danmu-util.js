@@ -773,7 +773,10 @@ function sampleDanmusAcrossDuration(comments, limit) {
   if (comments.length <= limit) return comments;
 
   const entries = comments.map((comment, index) => {
-    const rawTime = comment?.t !== undefined ? Number(comment.t) : Number.parseFloat(comment?.p?.split(',')?.[0]);
+    const explicitTime = comment?.t !== undefined && comment?.t !== null ? Number(comment.t) : Number.NaN;
+    const rawTime = Number.isFinite(explicitTime)
+      ? explicitTime
+      : Number.parseFloat(typeof comment?.p === 'string' ? comment.p.split(',')[0] : '');
     return { comment, index, time: rawTime };
   });
 
