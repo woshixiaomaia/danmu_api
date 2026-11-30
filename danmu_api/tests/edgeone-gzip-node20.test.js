@@ -7,13 +7,24 @@ import { gunzipSync } from 'node:zlib';
 import { compressResponseForEdgeOne } from '../utils/http-util.js';
 
 function createLargeDanmakuResponse() {
+  // Deterministic, varied text prevents an unrealistically repetitive fixture
+  // from making gzip look far more effective than it is on real danmaku.
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  let randomState = 0x12345678;
   const payload = {
     count: 39633,
-    comments: Array.from({ length: 39633 }, (_, i) => ({
-      p: `${i},1,16777215,[dandan]`,
-      m: '这是一条用于复现大量弹幕响应截断问题的测试弹幕内容，确保完整性，并模拟真实长文本弹幕占用更多响应空间',
-      cid: i + 1,
-    })),
+    comments: Array.from({ length: 39633 }, (_, i) => {
+      let variedText = '';
+      for (let j = 0; j < 120; j += 1) {
+        randomState = (1664525 * randomState + 1013904223) >>> 0;
+        variedText += alphabet[(randomState >>> 16) % alphabet.length];
+      }
+      return {
+        p: `${i},1,16777215,[dandan]`,
+        m: `测试弹幕内容 ${variedText}`,
+        cid: i + 1,
+      };
+    }),
   };
   const rawJson = JSON.stringify(payload);
   assert.ok(Buffer.byteLength(rawJson) > 6 * 1024 * 1024,
