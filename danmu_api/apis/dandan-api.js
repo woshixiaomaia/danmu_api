@@ -596,7 +596,7 @@ export function checkEpisodeSatisfied(animesList, querySeason, queryEpisode, req
         nextSeason++;
       }
 
-      log('info', '[cache-debug] season cache coverage', {
+      log('info', '[cache] [debug] season cache coverage', {
         queryTitle, querySeason, queryEpisode, targetPlatform: tPlat,
         candidates: currentCandidates.map(anime => ({ title: anime.animeTitle, season: resolveCandidateSeason(anime), source: anime.source })),
         seasonCapacities: [...seasonCapacities.entries()], contextCapacities: [...contextCapacities.entries()],
@@ -2106,14 +2106,14 @@ function findCrossSeasonEpisodeMap(searchData, title, year, season, episode, pla
     if (seasonIndex) {
       const { byNumber, length } = seasonIndex;
       const seasonLength = boundaryCount > 0 ? boundaryCount : length;
-      log('info', '[spillover-debug] season index', {
+      log('info', '[system] [debug] spillover season index', {
         currentSeason, currentTargetEpisode, seasonLength, indexLength: length,
         offset: seasonIndex.offset, numbers: [...byNumber.keys()], platforms,
       });
       if (currentTargetEpisode <= seasonLength) {
         if (currentSeason > season && byNumber.has(currentTargetEpisode)) {
           const group = byNumber.get(currentTargetEpisode);
-          log('info', '[spillover-debug] target episode group', group.map(item => ({
+          log('info', '[system] [debug] spillover target episode group', group.map(item => ({
             animeId: item.anime?.animeId, source: item.source, title: item.episode?.episodeTitle, explicit: item.explicit,
           })));
           const matched = matchSpilloverVariants(group, platforms);
