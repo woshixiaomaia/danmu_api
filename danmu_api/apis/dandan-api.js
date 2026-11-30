@@ -1951,10 +1951,15 @@ function indexSeasonEpisodes(variants, knownOffset) {
     }
     if (!contextOnly) groupsByAnime.set(anime, [...relativeGroups.values()]);
   }
-  // 只累计从季内第 1 集开始的连续编号；稀疏编号不能用最大编号或条目数填补缺集。
+  // 季内从 1 开始且有已知前季偏移时，最大编号代表本季已知边界；
+  // 即使中间缺集，也不能把后续季整体提前（缺失的编号本身仍不会命中）。
+  // 没有可靠偏移的稀疏目录仍只累计连续编号，避免凭空补齐缺集。
   let contiguousLength = 0;
   while (byNumber.has(contiguousLength + 1)) contiguousLength++;
-  length = contiguousLength;
+  const maxNumber = byNumber.size ? Math.max(...byNumber.keys()) : 0;
+  length = offset !== null && offset > 0 && byNumber.has(1)
+    ? maxNumber
+    : contiguousLength;
   return { byNumber, groupsByAnime, length, offset };
 }
 
@@ -2002,7 +2007,7 @@ function indexSeriesSeasons(variants, boundaries, matchesSeries, detailStore, ye
     const anchorSeriesKeys = new Set(anchors.map(getSeriesTitleKey).filter(Boolean));
     for (const anime of related) {
       if (!anime.links?.length || anime.source === 'local' || isMovieMatchCandidate(anime) ||
-          !anchorSeriesKeys.has(getSeriesTitleKey(anime)) || !matchesSeries(anime) || !matchYear(anime, year)) continue;
+          !anchorSeriesKeys.has(getSeriesTitleKey(anime)) || !matchYear(anime, year)) continue;
       const season = resolveCandidateSeason(anime);
       if (season > lastUnbounded) continue;
       const episodes = filterEpisodesByTitle(anime.links);
