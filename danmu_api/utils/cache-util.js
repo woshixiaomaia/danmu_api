@@ -295,10 +295,9 @@ export function resolveEpisodeContextById(id, detailStore = null) {
 }
 // 检查搜索缓存是否有效（未过期）
 export function isSearchCacheValid(keyword) {
-    // 季度键只能命中精确季度收藏；不能因为普通标题/其他季度收藏可回退，
-    // 就把不存在的季度搜索缓存误判为有效，随后读取 undefined.details。
-    const seasonalKeyword = /_S\d+$/i.test(String(keyword || ''));
-    if (!seasonalKeyword && resolveFavoriteForSearchKeyword(keyword)) {
+    // 收藏快照可作为搜索候选；是否满足请求季度由季号校验决定，
+    // 不能仅凭收藏键是否带季度就跳过候选校验或网络搜索。
+    if (resolveFavoriteForSearchKeyword(keyword)) {
         return true;
     }
 
@@ -328,15 +327,9 @@ export function isSearchCacheValid(keyword) {
 
 // 获取搜索缓存
 export function getSearchCache(keyword, detailsMap = null) {
-    // 明确指定季度时，只允许精确季度收藏键命中。
-    // 禁止 resolveFavoriteForSearchKeyword 将“剧名_S1”回退到普通“剧名”
-    // 或其他季度收藏；否则错误季度会进入缓存拼接流程，甚至重复命中同一快照。
-    const seasonalKeyword = /_S\d+$/i.test(String(keyword || ''));
-    const exactFavorite = seasonalKeyword && globals.favoriteCache instanceof Map && globals.favoriteCache.has(keyword)
-        ? { keyword, entry: globals.favoriteCache.get(keyword) }
-        : null;
-    // 普通标题查询仍保留原有收藏回退行为。
-    const favorite = exactFavorite || (!seasonalKeyword ? resolveFavoriteForSearchKeyword(keyword) : null);
+    // 收藏快照允许作为搜索候选回退；季号隔离在候选筛选与集数满足度校验中执行。
+    // 这样既保留旧收藏兼容性，也不会让第三季 E1 满足第一季 E1。
+    const favorite = resolveFavoriteForSearchKeyword(keyword);
     if (favorite) {
         const favoriteEntry = favorite.entry;
         log("info", `[cache] Using favorite cache for "${keyword}"`);
