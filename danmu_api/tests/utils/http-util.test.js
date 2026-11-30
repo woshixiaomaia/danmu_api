@@ -320,4 +320,29 @@ test('EdgeOne screenshot regression: 39,633 comments remain complete after gzip'
   assert.deepStrictEqual(decoded, payload, '解压后所有弹幕必须逐条完整保留');
 });
 
+
+test('EdgeOne gzip initialization failure throws instead of returning an oversized plain response', () => {
+  const originalCompressionStream = globalThis.CompressionStream;
+  const request = new Request('https://example.com/api/v2/comment/1', {
+    headers: { 'accept-encoding': 'gzip' },
+  });
+  try {
+    globalThis.CompressionStream = class {
+      constructor() {
+        throw new Error('mock gzip initialization failure');
+      }
+    };
+    assert.throws(
+      () => compressResponseForEdgeOne(new Response('{"comments":[]}', {
+        headers: { 'content-type': 'application/json' },
+      }), request, 'edgeone'),
+      (error) => error.message === 'EdgeOne gzip response compression failed'
+        && error.cause?.message === 'mock gzip initialization failure',
+      '压缩初始化失败必须显式报错，不能静默返回未压缩响应',
+    );
+  } finally {
+    globalThis.CompressionStream = originalCompressionStream;
+  }
+});
+
 // CI retrigger marker: request pull_request synchronize run.
