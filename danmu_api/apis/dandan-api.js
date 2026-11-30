@@ -2375,16 +2375,26 @@ export async function fallbackMatchAniAndEp(searchData, req, season, episode, ye
   // 未标注季号的候选仍保留兼容性回退；真正的跨季顺延由 findCrossSeasonEpisodeMap 负责。
   const sameSeasonAnimes = [];
   const unscopedAnimes = [];
+  const otherSingleSeasonAnimes = [];
   for (const anime of searchData.animes) {
     const explicitSeasons = getExplicitCandidateSeasons(anime);
-    if (!season || explicitSeasons.size === 0 || (explicitSeasons.size === 1 && explicitSeasons.has(season))) {
-      (explicitSeasons.size === 0 ? unscopedAnimes : sameSeasonAnimes).push(anime);
+    if (explicitSeasons.size > 1) {
+      // 主标题与别名声明多个不同季号属于元数据冲突，任何季都不允许兜底命中。
+      log("info", `[system] [match] Fallback: skip candidate with conflicting explicit seasons [${[...explicitSeasons].join(',')}] for S${season}`);
+      continue;
+    }
+    if (explicitSeasons.size === 0) {
+      unscopedAnimes.push(anime);
+    } else if (!season || explicitSeasons.has(season)) {
+      sameSeasonAnimes.push(anime);
     } else {
-      log("info", `[system] [match] Fallback: skip candidate with conflicting/different explicit seasons [${[...explicitSeasons].join(',')}] for S${season}`);
+      // 保留历史兼容：只有在目标季与无季号候选都未命中时，才允许单一季号候选按原顺序兜底。
+      // 常规匹配阶段仍会优先并严格筛选目标季；这里仅是最后兜底路径。
+      otherSingleSeasonAnimes.push(anime);
     }
   }
 
-  for (const anime of [...sameSeasonAnimes, ...unscopedAnimes]) {
+  for (const anime of [...sameSeasonAnimes, ...unscopedAnimes, ...otherSingleSeasonAnimes]) {
     // 年份匹配优先（如果提供了年份）
     if (year && !matchYear(anime, year)) {
       log("info", `[system] [match] Fallback: Year mismatch: anime year ${extractYear(anime.animeTitle)} vs query year ${year}`);
