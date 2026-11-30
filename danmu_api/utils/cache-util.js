@@ -295,7 +295,9 @@ export function resolveEpisodeContextById(id, detailStore = null) {
 }
 // 检查搜索缓存是否有效（未过期）
 export function isSearchCacheValid(keyword) {
-    if (resolveFavoriteForSearchKeyword(keyword)) {
+    // 季度查询必须精确匹配收藏键；普通剧名或其他季度收藏不能让当前季度缓存被误判为有效。
+    const seasonalKeyword = /_S\d+$/i.test(String(keyword || ''));
+    if (!seasonalKeyword && resolveFavoriteForSearchKeyword(keyword)) {
         return true;
     }
 
