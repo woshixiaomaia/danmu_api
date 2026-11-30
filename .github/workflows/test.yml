@@ -1,6 +1,6 @@
 name: Tests
 
-# PR 与推送到 main 时自动跑测试用例：node --test --test-concurrency=1（即 package.json 的 npm test）
+# PR、推送到 main，以及手动触发时运行测试：npm test
 #
 # 说明：
 # - 不依赖任何 secrets / 外网 / Redis：整套用例只用打桩的源实例与本地缓存，
@@ -15,6 +15,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
