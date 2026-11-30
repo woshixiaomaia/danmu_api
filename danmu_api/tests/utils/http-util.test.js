@@ -286,3 +286,36 @@ test('EdgeOne 在 CompressionStream 不可用时使用 Node zlib gzip，避免�
     globalThis.CompressionStream = originalCompressionStream;
   }
 });
+
+ 
+test('EdgeOne screenshot regression: 39,633 comments remain complete after gzip', async () => {
+  const payload = {
+    count: 39633,
+    comments: Array.from({ length: 39633 }, (_, i) => ({
+      p: `${i},1,16777215,[dandan]`,
+      m: '这是一条用于复现大量弹幕响应截断问题的测试弹幕内容，确保完整性',
+      cid: i + 1,
+    })),
+  };
+  const rawJson = JSON.stringify(payload);
+  assert.ok(Buffer.byteLength(rawJson) > 6 * 1024 * 1024,
+    '回归样本必须超过 EdgeOne 6 MB 响应限制');
+
+  const request = new Request('https://example.com/api/v2/comment/1', {
+    headers: { 'accept-encoding': 'gzip, deflate, br' },
+  });
+  const response = compressResponseForEdgeOne(new Response(rawJson, {
+    headers: { 'content-type': 'application/json' },
+  }), request, 'edgeone');
+
+  assert.strictEqual(response.headers.get('content-encoding'), 'gzip');
+  const compressedBytes = Buffer.from(await response.arrayBuffer());
+  assert.ok(compressedBytes.length < 6 * 1024 * 1024,
+    '压缩后的完整响应必须低于 EdgeOne 6 MB 限制');
+  const decoded = JSON.parse(gunzipSync(compressedBytes).toString('utf8'));
+  assert.strictEqual(decoded.count, 39633);
+  assert.strictEqual(decoded.comments.length, 39633);
+  assert.deepStrictEqual(decoded.comments[39379], payload.comments[39379]);
+  assert.deepStrictEqual(decoded.comments[39632], payload.comments[39632]);
+  assert.deepStrictEqual(decoded, payload, '解压后所有弹幕必须逐条完整保留');
+});
