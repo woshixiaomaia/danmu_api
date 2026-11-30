@@ -667,7 +667,7 @@ export async function compressResponseForEdgeOne(response, request, deployPlatfo
       const nodeBody = Readable.fromWeb(response.body).pipe(createGzip());
       compressedBody = Readable.toWeb(nodeBody);
     } else {
-      return response;
+      throw new Error('No gzip compression implementation is available in this runtime');
     }
 
     // Consume the compressed stream before returning headers. This catches asynchronous
