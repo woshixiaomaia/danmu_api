@@ -9,6 +9,7 @@ import { compressResponseForEdgeOne } from '../utils/http-util.js';
 function createLargeDanmakuResponse() {
   // Deterministic, varied text prevents an unrealistically repetitive fixture
   // from making gzip look far more effective than it is on real danmaku.
+  // Keep this fixture stable so CI results are reproducible across runtimes.
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
   let randomState = 0x12345678;
   const payload = {
