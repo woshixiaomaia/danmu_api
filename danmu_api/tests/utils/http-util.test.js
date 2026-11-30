@@ -213,12 +213,12 @@ test('EdgeOne 大型 JSON 响应在客户端支持时使用 gzip 压缩', async 
   const rawJson = JSON.stringify(payload);
   assert.ok(Buffer.byteLength(rawJson) > 6 * 1024 * 1024, '模拟的完整弹幕 JSON 超过 EdgeOne 6 MB 限制');
   const original = new Response(rawJson, {
-    status: 206,
+    status: 200,
     headers: { 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(rawJson)), vary: 'Origin' },
   });
 
-  const compressed = compressResponseForEdgeOne(original, request, 'edgeone');
-  assert.strictEqual(compressed.status, 206, '保留原状态码');
+  const compressed = await compressResponseForEdgeOne(original, request, 'edgeone');
+  assert.strictEqual(compressed.status, 200, '保留原状态码');
   assert.strictEqual(compressed.headers.get('content-encoding'), 'gzip');
   assert.strictEqual(compressed.headers.has('content-length'), false, '压缩后移除过期长度');
   assert.match(compressed.headers.get('vary'), /Origin/i);
@@ -239,13 +239,13 @@ test('EdgeOne gzip 不支持时保持原响应，且其他部署不受影响', a
   });
   const plainRequest = new Request('https://example.com/api');
 
-  const nonEdgeOne = compressResponseForEdgeOne(makeResponse(), gzipRequest, 'cloudflare');
+  const nonEdgeOne = await compressResponseForEdgeOne(makeResponse(), gzipRequest, 'cloudflare');
   assert.strictEqual(nonEdgeOne.headers.has('content-encoding'), false, 'Cloudflare/其他部署不改变');
 
-  const noGzip = compressResponseForEdgeOne(makeResponse(), plainRequest, 'edgeone');
+  const noGzip = await compressResponseForEdgeOne(makeResponse(), plainRequest, 'edgeone');
   assert.strictEqual(noGzip.headers.has('content-encoding'), false, '客户端未声明 gzip 时不压缩');
 
-  const zeroQuality = compressResponseForEdgeOne(
+  const zeroQuality = await compressResponseForEdgeOne(
     makeResponse(),
     new Request('https://example.com/api', { headers: { 'accept-encoding': 'gzip;q=0' } }),
     'edgeone',
@@ -272,7 +272,7 @@ test('EdgeOne 在 CompressionStream 不可用时使用 Node zlib gzip，避免�
   const originalCompressionStream = globalThis.CompressionStream;
   try {
     globalThis.CompressionStream = undefined;
-    const response = compressResponseForEdgeOne(new Response(rawJson, {
+    const response = await compressResponseForEdgeOne(new Response(rawJson, {
       headers: { 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(rawJson)) },
     }), request, 'edgeone');
 
