@@ -226,7 +226,7 @@ test('generic favorite snapshot from a later season must not satisfy an S1 searc
     aliases: [],
     source: 'renren',
     episodeCount: 8,
-    links: [{ id: '930301', title: 'E1【renren】', url: 'https://example.invalid/s3e1' }],
+    links: [{ id: 930301, title: 'E1【renren】', url: 'https://example.invalid/s3e1' }],
   };
   addFavorite('指环王：力量之戒', [thirdSeason], [thirdSeason]);
   const favorite = resolveFavoriteForSearchKeyword('指环王：力量之戒_S1');
