@@ -792,7 +792,7 @@ export function setPreferByAnimeId(animeId, source, season = null, offset = null
   return null; // 如果没有找到匹配的 key，返回 null
 }
 
-export function setPreferForTitle(title, animeId, source, season = null, offset = null) {
+export function setPreferForTitle(title, animeId, source, season = null, offset = null, offsetSeason = season) {
   const key = String(title || '').trim();
   if (!key || animeId === null || animeId === undefined) return null;
 
@@ -804,7 +804,7 @@ export function setPreferForTitle(title, animeId, source, season = null, offset 
   const sourceBySeason = { ...(oldValue.sourceBySeason || {}), [seasonKey]: source };
   const explicitBySeason = { ...(oldValue.explicitBySeason || {}), [seasonKey]: true };
   const offsets = { ...(oldValue.offsets || {}) };
-  if (season !== null && offset !== null) offsets[seasonKey] = offset;
+  if (offset !== null) offsets[offsetSeason === null || offsetSeason === undefined ? seasonKey : String(offsetSeason)] = offset;
 
   if (globals.lastSelectMap.has(key)) globals.lastSelectMap.delete(key);
   globals.lastSelectMap.set(key, {
@@ -822,11 +822,13 @@ export function setPreferForTitle(title, animeId, source, season = null, offset 
 }
 
 export function hasSeasonSpecificPreference(title, season) {
-  if (season === null || season === undefined) return false;
   const value = globals.lastSelectMap.get(String(title || '').trim());
   if (!value) return false;
-  const seasonKey = String(season);
-  return value.explicitBySeason?.[seasonKey] === true;
+  const seasonKey = season === null || season === undefined ? null : String(season);
+  // 已知季数时只认该季的显式记忆，不能回退到其他季或无季记忆。
+  return seasonKey === null
+    ? value.explicitBySeason?.default === true
+    : value.explicitBySeason?.[seasonKey] === true;
 }
 
 export function hasLegacySeasonPreference(title, season) {
@@ -850,8 +852,9 @@ export function getPreferAnimeId(title, season = null) {
   const preferBySeason = value.preferBySeason || {};
   const sourceBySeason = value.sourceBySeason || {};
 
-  const prefer = preferBySeason[seasonKey] ?? preferBySeason.default ?? value.prefer ?? null;
-  const source = sourceBySeason[seasonKey] ?? sourceBySeason.default ?? value.source ?? null;
+  // 季数明确时只使用该季记忆；无季请求才读取标题级默认记忆。
+  const prefer = preferBySeason[seasonKey] ?? (season === null ? value.prefer ?? null : null);
+  const source = sourceBySeason[seasonKey] ?? (season === null ? value.source ?? null : null);
   const offsets = value.offsets || null;
 
   return [prefer, source, offsets];

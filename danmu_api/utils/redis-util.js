@@ -143,12 +143,8 @@ export async function setRedisKeyWithExpiry(key, value, expirySeconds) {
   const serializedValue = serializeValue(key, value);
   const currentHash = simpleHash(serializedValue);
 
-  // 检查值是否变化
-  if (globals.upstashHashes[key] === currentHash) {
-    log("info", `[system] [redis] 键 ${key} 无变化，跳过 SETEX 请求`);
-    return { result: "OK" }; // 模拟成功响应
-  }
-
+  // 带过期时间的键必须每次执行 SETEX：即使值未变化，也要刷新 TTL。
+  // 仅凭进程内哈希无法判断 Redis 中的键是否已过期。
   const url = `${globals.redisUrl}/set/${key}?EX=${expirySeconds}`;
   log("info", `[system] [redis] 开始发送 SETEX 请求:`, url);
   try {

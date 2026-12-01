@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractTitleSeasonEpisode, getBangumi, matchAnime, orderSearchCandidatesBySeason, searchEpisodes, scoreSearchTitleSpecificity } from '../../apis/dandan-api.js';
+import { extractTitleSeasonEpisode, getBangumi, getComment, matchAnime, orderSearchCandidatesBySeason, searchAnime, searchEpisodes, scoreSearchTitleSpecificity } from '../../apis/dandan-api.js';
 import { getFongmiDanmaku } from '../../apis/clients/fongmi-api.js';
 import { Globals } from '../../configs/globals.js';
-import { setSearchCache } from '../../utils/cache-util.js';
+import { getLastSearch, getPreferAnimeId, hasSeasonSpecificPreference, setPreferForTitle, setSearchCache } from '../../utils/cache-util.js';
 import { addFavorite } from '../../utils/favorite-util.js';
 import AIClient from '../../utils/ai-util.js';
 import VodSource from '../../sources/vod.js';
@@ -90,6 +90,72 @@ async function match(fileName) {
   const request = new Request('http://localhost/api/v2/match', { method: 'POST', body: JSON.stringify({ fileName }) });
   return (await matchAnime(new URL(request.url), request, 'offline')).json();
 }
+
+test('Yamby 手动搜索后选择的作品会按标题记忆，即使弹幕缓存命中', async () => {
+  const title = '手动记忆测试剧';
+  const clientIp = '198.51.100.23';
+  const anime = makeAnime(`${title} 第三季(2026)【电视剧】from bilibili`, 916701, 'bilibili', ['【bilibili】第1集']);
+  resetFavoriteState({
+    LOG_LEVEL: 'error',
+    REMEMBER_LAST_SELECT: 'true',
+    COMMENT_CACHE_MIN_COUNT: '0',
+    COMMENT_CACHE_MINUTES: '3',
+  });
+  Globals.redisValid = false;
+  Globals.localRedisValid = false;
+  Globals.lastSelectMap.delete(title);
+  Globals.animes = [anime];
+  Globals.episodeIds = anime.links.map(link => ({ ...link }));
+  Globals.commentCache.set(anime.links[0].url, { comments: [], timestamp: Date.now() });
+  const details = new Map([[String(anime.animeId), anime]]);
+  setSearchCache(title, [favoriteSearchResult(anime)], details);
+
+  const searchUrl = new URL('http://localhost/api/v2/search/anime');
+  searchUrl.searchParams.set('keyword', title);
+  const searchResponse = await searchAnime(searchUrl, null, null, null, null, false, undefined, clientIp);
+  assert.equal(searchResponse.status, 200);
+  assert.equal(getLastSearch(clientIp)?.title, title, '缓存命中的手动搜索也要保存搜索上下文');
+
+  const commentResponse = await getComment(`/api/v2/comment/${anime.links[0].id}`, 'json', false, clientIp);
+  assert.equal(commentResponse.status, 200, '使用已有弹幕缓存返回，不需要重新抓取');
+
+  assert.equal(getPreferAnimeId(title)[0], null, '已识别为第三季的手动选择不能污染无季默认记忆');
+  assert.equal(getPreferAnimeId(title, 1)[0], null, '第三季的手动选择不能污染第一季');
+  assert.equal(getPreferAnimeId(title, 2)[0], null, '第三季的手动选择不能污染第二季');
+  assert.equal(getPreferAnimeId(title, 3)[0], anime.animeId, '第三季后续播放复用第三季手动选择');
+  assert.equal(hasSeasonSpecificPreference(title, 1), false, '第三季记忆不应阻止第一季的独立匹配');
+  assert.equal(hasSeasonSpecificPreference(title, 3), true, '第三季显式记忆应优先于自动映射');
+  assert.equal(hasSeasonSpecificPreference(title, null), false, '季数未知时不应借用第三季记忆');
+});
+
+test('同一剧名的不同季手动选择互不覆盖', () => {
+  const title = '分季手动记忆隔离测试';
+  resetFavoriteState({ LOG_LEVEL: 'error' });
+  Globals.lastSelectMap.delete(title);
+
+  setPreferForTitle(title, 910001, 'bilibili', 1);
+  setPreferForTitle(title, 930003, 'hanjutv', 3);
+
+  assert.equal(getPreferAnimeId(title, 1)[0], 910001, '第一季保留第一季手动选择');
+  assert.equal(getPreferAnimeId(title, 2)[0], null, '没有第二季记忆时不能借用其他季');
+  assert.equal(getPreferAnimeId(title, 3)[0], 930003, '第三季保留第三季手动选择');
+  assert.equal(getPreferAnimeId(title)[0], null, '季数未知时不应任选某一季的记忆');
+  assert.equal(hasSeasonSpecificPreference(title, 1), true);
+  assert.equal(hasSeasonSpecificPreference(title, 3), true);
+  assert.equal(hasSeasonSpecificPreference(title, 2), false);
+});
+
+test('后续自动播放优先使用同季最近一次手动选择的作品', async () => {
+  const title = '手动记忆自动匹配验证剧';
+  const first = makeAnime(`${title} 第一季(2024)【电视剧】from tencent`, 916801, 'tencent', ['【qq】第1集']);
+  const selected = makeAnime(`${title} 第一季(2024)【电视剧】from bilibili`, 916802, 'bilibili', ['【bilibili】第1集']);
+  seed(title, [first, selected], '', { REMEMBER_LAST_SELECT: 'true' });
+  setPreferForTitle(title, selected.animeId, selected.source, 1, null, 1);
+
+  const result = await match(`${title} S01E01`);
+  assert.equal(result.isMatched, true);
+  assert.equal(result.matches[0]?.animeId, selected.animeId, '自动匹配必须优先使用本季手动选择的候选');
+});
 
 test('中文剧名解析不会把 SxxExx 集数标记重新吞进剧名', async () => {
   resetFavoriteState({ LOG_LEVEL: 'error' });

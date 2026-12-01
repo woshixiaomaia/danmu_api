@@ -3,11 +3,12 @@ import { getPageTitle, jsonResponse, httpGet, sourceLogContext, runWithHttpCache
 import { log } from '../utils/log-util.js'
 import { simplized } from '../utils/zh-util.js';
 import { platformKey, platformTitleKey } from '../utils/platform-util.js';
-import { setRedisKey, updateRedisCaches } from "../utils/redis-util.js";
+import { getRedisKey, setRedisKey, setRedisKeyWithExpiry, updateRedisCaches } from "../utils/redis-util.js";
 import { setLocalRedisKey, updateLocalRedisCaches } from "../utils/local-redis-util.js";
+import { md5 } from "../utils/codec-util.js";
 import {
     setCommentCache, addAnime, findAnimeIdByCommentId, findTitleById, findUrlById, getCommentCache, getPreferAnimeId,
-    getSearchCache, relatedAnimeDetails, removeEarliestAnime, resolveAnimeById, resolveAnimeByIdFromDetailStore, setPreferByAnimeId, setPreferForTitle, setSearchCache, storeAnimeIdsToMap, writeCacheToFile,
+    getSearchCache, relatedAnimeDetails, removeEarliestAnime, resolveAnimeById, resolveAnimeByIdFromDetailStore, setPreferForTitle, setSearchCache, storeAnimeIdsToMap, writeCacheToFile,
     updateLocalCaches, setLastSearch, getLastSearch, findAnimeTitleById, findIndexById, hasSeasonSpecificPreference, hasLegacySeasonPreference, getAddAnimeError, mergeAddAnimeError
 } from "../utils/cache-util.js";
 import { resolveFavoriteForSearchKeyword } from "../utils/favorite-util.js";
@@ -64,6 +65,100 @@ const tmdbSource = getSourceByKey('tmdb');
 
 // 用于聚合请求的去重Map
 const PENDING_DANMAKU_REQUESTS = new Map();
+
+const LAST_SEARCH_CONTEXT_TTL_MS = 3 * 60 * 1000;
+const LAST_SEARCH_CONTEXT_TTL_SECONDS = 180;
+
+function getLastSearchRedisKey(clientIp) {
+  return `yamby:last-search:${md5(String(clientIp || ''))}`;
+}
+
+function hasUsableUpstash() {
+  if (!globals.redisValid || !globals.redisUrl || !globals.redisToken) return false;
+  try {
+    const url = new URL(globals.redisUrl);
+    return url.protocol === 'https:' || url.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function decodeLastSearchContext(raw) {
+  let value = raw?.result ?? raw;
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value); } catch { return null; }
+  }
+  if (!value || typeof value !== 'object' || !value.title || !Number.isFinite(Number(value.timestamp))) return null;
+  if (Date.now() - Number(value.timestamp) >= LAST_SEARCH_CONTEXT_TTL_MS || Date.now() < Number(value.timestamp)) return null;
+  return value;
+}
+
+async function rememberLastSearchContext(clientIp, data) {
+  if (!clientIp || !data?.title || !globals.rememberLastSelect) return null;
+  setLastSearch(clientIp, data);
+  const context = getLastSearch(clientIp);
+  const key = getLastSearchRedisKey(clientIp);
+  const writes = [];
+  if (hasUsableUpstash()) {
+    writes.push(setRedisKeyWithExpiry(key, context, LAST_SEARCH_CONTEXT_TTL_SECONDS));
+  }
+   if (writes.length) {
+    const results = await Promise.allSettled(writes);
+    for (const result of results) {
+      if (result.status === 'rejected' || result.value?.result !== 'OK') {
+        log('warn', '[system] [match] Unable to persist recent search context; using instance memory');
+      }
+    }
+  }
+  return context;
+}
+
+async function resolveLastSearchContext(clientIp) {
+  if (!clientIp) return null;
+  const local = decodeLastSearchContext(getLastSearch(clientIp));
+  const key = getLastSearchRedisKey(clientIp);
+  const reads = [];
+  if (hasUsableUpstash()) reads.push(getRedisKey(key).then(decodeLastSearchContext).catch(() => null));
+   if (!reads.length) return local;
+  const persisted = (await Promise.all(reads)).filter(Boolean);
+  return [local, ...persisted].filter(Boolean).sort((a, b) => Number(b.timestamp) - Number(a.timestamp))[0] || null;
+}
+
+async function persistLastSelectMap(animeId) {
+  if (!animeId) return;
+  if (globals.localCacheValid) {
+    writeCacheToFile('lastSelectMap', JSON.stringify(Object.fromEntries(globals.lastSelectMap)));
+  }
+  if (hasUsableUpstash()) {
+    await setRedisKey('lastSelectMap', globals.lastSelectMap);
+  }
+}
+
+async function rememberManualSelection(clientIp, commentId, animeId, source, episodeTitle, animeTitle, animeAliases, lastSearch) {
+  if (!clientIp || !globals.rememberLastSelect || !animeId || !source || !lastSearch?.title) return false;
+  if (lastSearch.episodeId !== null && lastSearch.episodeId !== undefined
+    && String(lastSearch.episodeId) === String(commentId)) {
+    log('info', `[system] [match] Skip preference write for automatically returned episode ${commentId}`);
+    return false;
+  }
+
+  const aliases = Array.isArray(animeAliases) ? animeAliases : [];
+  const titleMatchesSearch = titleMatches(animeTitle, lastSearch.title, null, true)
+    || aliases.some(alias => titleMatches(alias, lastSearch.title, null, true))
+    || (lastSearch.autoMatchMappingApplied && (
+      titleMatches(animeTitle, lastSearch.mappingTargetTitle, null, true)
+      || aliases.some(alias => titleMatches(alias, lastSearch.mappingTargetTitle, null, true))
+    ));
+  if (!titleMatchesSearch) return false;
+
+  const selectedSeason = lastSearch.season ?? extractSeasonNumberFromAnimeTitle(animeTitle)?.season ?? null;
+  const offset = lastSearch.episode && episodeTitle ? `${lastSearch.episode}:${episodeTitle}` : null;
+  setPreferForTitle(lastSearch.title, animeId, source, selectedSeason ?? null, offset, selectedSeason ?? null);
+  log('info', `[system] [match] Saved manual preference for "${lastSearch.title}": animeId=${animeId}, source=${source}`);
+  await persistLastSelectMap(animeId);
+  if (globals.localRedisValid) await setLocalRedisKey('lastSelectMap', globals.lastSelectMap);
+  return true;
+}
 
 // 统计源返回的原始候选数量，兼容数组与 VOD 多服务器返回结构
 function countRawCandidates(searchResult) {
@@ -629,12 +724,12 @@ async function executeSourceHandlers(resultData, queryTitle, targetAnimesList, r
 }
 
 // Extracted function for GET /api/v2/search/anime
-export async function searchAnime(url, preferAnimeId = null, preferSource = null, detailStore = null, targetPlatform = null, forceRefresh = false, preference = resolveTitlePreference(url.searchParams.get('keyword'), undefined, Number(url.searchParams.get('season')))) {
+export async function searchAnime(url, preferAnimeId = null, preferSource = null, detailStore = null, targetPlatform = null, forceRefresh = false, preference = resolveTitlePreference(url.searchParams.get('keyword'), undefined, Number(url.searchParams.get('season'))), clientIp = null) {
   // 单次搜索请求内启用 HTTP 响应复用缓存: 作为各源通用的请求级复用安全网, 借助 AsyncLocalStorage 做请求级隔离
   if (httpCacheContext.getStore()) {
-    return searchAnimeBody(url, preferAnimeId, preferSource, detailStore, targetPlatform, forceRefresh, preference);
+    return searchAnimeBody(url, preferAnimeId, preferSource, detailStore, targetPlatform, forceRefresh, preference, clientIp);
   }
-  return runWithHttpCache(() => searchAnimeBody(url, preferAnimeId, preferSource, detailStore, targetPlatform, forceRefresh, preference));
+  return runWithHttpCache(() => searchAnimeBody(url, preferAnimeId, preferSource, detailStore, targetPlatform, forceRefresh, preference, clientIp));
 }
 
 // 从详情缓存里解析动漫的详情数据
@@ -797,7 +892,7 @@ export function scoreSearchTitleSpecificity(candidateTitle, queryTitle) {
   return 0;
 }
 
-async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, targetPlatform, forceRefresh, preference) {
+async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, targetPlatform, forceRefresh, preference, clientIp = null) {
   let queryTitle = url.searchParams.get("keyword");
 
   // 搜索·缓存查询 阶段开始：本阶段内的配置读取与查询预处理统一归属到此，便于排错定位
@@ -819,6 +914,12 @@ async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, ta
   queryEpisode = queryEpisode ? parseInt(queryEpisode, 10) : null;
   let tmdbSeasonBoundaries = null;
   log("info", `[system] [searchAnime] Search anime with keyword: ${queryTitle}, target season: ${querySeason}, target episode: ${queryEpisode}`);
+
+  // Yamby 的手动搜索也要建立短期选择上下文；缓存命中时同样记录，
+  // 后续用户点选作品并请求 comment 时，才能把选择写入跨请求的季级偏好。
+  if (clientIp && queryTitle) {
+    await rememberLastSearchContext(clientIp, { title: queryTitle, season: querySeason, episode: queryEpisode });
+  }
 
   // 关键字为空直接返回，不用多余查询
   if (queryTitle === "") {
@@ -3149,7 +3250,7 @@ export async function matchAnime(url, req, clientIp) {
 
     if (resEpisode) {
       if (clientIp && !spilloverMatched) {
-        setLastSearch(clientIp, mappingApplied ? {
+        await rememberLastSearchContext(clientIp, mappingApplied ? {
           title: originalTitle,
           season: originalSeason,
           episode: originalEpisode,
@@ -3765,6 +3866,13 @@ export async function getComment(path, queryFormat, segmentFlag, clientIp, inclu
   let url = findUrlById(commentId);
   let title = findTitleById(commentId);
   let plat = title ? extractEpisodeTitle(title) : null;
+  const [animeId, source, episodeTitle, animeAliases] = findAnimeIdByCommentId(commentId);
+  const lastSearchContextPromise = clientIp && globals.rememberLastSelect
+    ? resolveLastSearchContext(clientIp)
+    : Promise.resolve(null);
+  // 在所有提前返回路径之前记录用户明确选择的作品，包括本地弹幕资源。
+  const lastSearchContext = await lastSearchContextPromise;
+  await rememberManualSelection(clientIp, commentId, animeId, source, episodeTitle || title, animeTitle, animeAliases, lastSearchContext);
   if (url?.startsWith('local:')) {
     phase('弹幕·资源定位', {
       status: 'ok', reason: '弹幕库 ID 指向本地资源，转由本地弹幕流程处理',
@@ -3823,6 +3931,8 @@ export async function getComment(path, queryFormat, segmentFlag, clientIp, inclu
     return jsonResponse({ count: 0, comments: [] }, 404);
   }
   log("info", `[system] [LogVar-API] Fetched comment ID: ${commentId}`);
+
+  // 手动选择已在所有资源/缓存提前返回路径之前记录。
 
   // 检查弹幕缓存
   markStepActive('弹幕·缓存查询');
@@ -3967,68 +4077,7 @@ export async function getComment(path, queryFormat, segmentFlag, clientIp, inclu
     }
   }
 
-  const [animeId, source, episodeTitle, animeAliases] = findAnimeIdByCommentId(commentId);
-  if (animeId && source) {
-    let lastTitle = null;
-    let lastSeason = null;
-    let offset = null;
-    let lastSearchContext = null;
-
-    if (clientIp && globals.rememberLastSelect) {
-      const lastSearch = getLastSearch(clientIp);
-      // lastSearch 仅在 Match/Search 时更新，小幻顺播下一集时不刷新。
-      // 加 3 分钟 TTL 防止过期 episode 值导致错误偏移（如 E21 时搜的，20 分钟后顺播到 E24 时仍以 E21 为基准记录）。
-      if (lastSearch && lastSearch.title
-        && lastSearch.season !== null && lastSearch.season !== undefined
-        && lastSearch.episode && episodeTitle) {
-        if (Date.now() - lastSearch.timestamp < 180000) {
-          lastSearchContext = lastSearch;
-          const isAutomaticResult = lastSearch.episodeId !== null && lastSearch.episodeId !== undefined &&
-            String(lastSearch.episodeId) === String(commentId);
-          if (isAutomaticResult) {
-            log('info', `[system] [match] Skip preference write for automatically returned episode ${commentId}`);
-          } else {
-            lastTitle = lastSearch.title;
-            lastSeason = lastSearch.season;
-            offset = `${lastSearch.episode}:${episodeTitle}`;
-            log("info", `[system] [LogVar-API] Calculated episode offset for IP ${clientIp}: Query E${lastSearch.episode}, Selected ${episodeTitle} -> Offset ${offset} (Season ${lastSeason})`);
-          }
-        }
-      }
-    }
-
-    log("info", `[system] [LogVar-API] animeTitle：${animeTitle}; lastTitle：${lastTitle}; titleMatches：${titleMatches(animeTitle, lastTitle, null, true)}`);
-
-    // 校验番剧标题或别名是否匹配最新搜索/匹配上下文，别名检查用于兼容不同源对同一番剧的标题命名差异
-    // 偏好记录使用非严格匹配（forceNonStrict=true），因为用户手动选择不应受严格标题匹配限制
-    const titleOrAliasMatches = titleMatches(animeTitle, lastTitle, null, true) ||
-        (Array.isArray(animeAliases) && animeAliases.some(alias => titleMatches(alias, lastTitle, null, true))) ||
-        (lastSearchContext?.autoMatchMappingApplied && (
-          titleMatches(animeTitle, lastSearchContext.mappingTargetTitle, null, true) ||
-          (Array.isArray(animeAliases) && animeAliases.some(alias => titleMatches(alias, lastSearchContext.mappingTargetTitle, null, true)))
-        ));
-
-    if (titleOrAliasMatches && lastTitle) {
-      if (lastSearchContext?.autoMatchMappingApplied) {
-        log("info", `[system] [auto-match-mapping] Saving explicit mapped-result correction for "${lastTitle}" S${lastSeason}`);
-        setPreferForTitle(lastTitle, animeId, source, lastSeason, offset);
-      } else {
-        log("info", `[system] [match] Saving explicit manual preference for "${lastTitle}" S${lastSeason}`);
-        setPreferByAnimeId(animeId, source, lastSeason, offset);
-      }
-    }
-
-    if (globals.localCacheValid && animeId) {
-        writeCacheToFile('lastSelectMap', JSON.stringify(Object.fromEntries(globals.lastSelectMap)));
-    }
-    if (globals.redisValid && animeId) {
-        setRedisKey('lastSelectMap', globals.lastSelectMap).catch(e => log("error", "[system] [LogVar-API] Redis set error", e));
-    }
-    if (globals.localRedisValid && animeId) {
-        setLocalRedisKey('lastSelectMap', globals.lastSelectMap);
-    }
-  }
-
+  // 手动选择已在弹幕缓存查询前记录，避免缓存命中绕过记忆。
   // 应用弹幕时间偏移（合并源已在 fetchMergedComments 中按来源分别应用）
   let appliedRuleOffset = 0;
   let appliedRulePercent = false;
