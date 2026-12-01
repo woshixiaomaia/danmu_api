@@ -706,8 +706,34 @@ function orderSearchResults(animes, preference, getEpisodePlatforms, platform = 
 }
 
 /**
- * 搜索结果标题相关度：完整作品名必须优先于仅共享系列前缀的衍生作品。
- * 这里只调整排序，不删除候选，避免把用户真正要找的续作/外传过滤掉。
+ * 从与查询标题直接相连的后缀中提取季数。
+ * Yamby 的常见搜索请求只带 keyword/type，不带 season；此时同系列多季候选
+ * 必须按季数从早到晚排序，不能沿用源站“最新季优先”的原始顺序。
+ */
+function getSearchCandidateSeason(suffix) {
+  const value = String(suffix || '');
+  const explicit = value.match(/^(?:第)?([0-9一二三四五六七八九十百千万]+)\\s*(?:季|部|篇)/);
+  if (explicit) return convertChineseNumber(explicit[1]);
+
+  const named = value.match(/^(?:season|s|part)\\s*(\\d+)/i);
+  if (named) return Number(named[1]);
+
+  const arabic = value.match(/^(\\d{1,2})(?!\\d)/);
+  if (arabic) return Number(arabic[1]);
+
+  const chinese = value.match(/^([一二三四五六七八九十]+)(?=$|[^一二三四五六七八九十])/);
+  if (chinese) return convertChineseNumber(chinese[1]);
+
+  const roman = value.match(/^([ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ])/);
+  if (roman) return 'ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ'.indexOf(roman[1]) + 1;
+  return null;
+}
+
+/**
+ * 搜索结果标题相关度：完整作品名必须优先于系列续作/外传。
+ * 未指定季数时，同一系列的明确季号按 S1、S2、S3 升序排列；
+ * 这样源站即使把最新季放在首位，也不会让它抢走首季的默认匹配。
+ * 这里只调整排序，不删除候选。
  */
 export function scoreSearchTitleSpecificity(candidateTitle, queryTitle) {
   if (!candidateTitle || !queryTitle) return 0;
@@ -718,9 +744,10 @@ export function scoreSearchTitleSpecificity(candidateTitle, queryTitle) {
 
   if (candidate.startsWith(query)) {
     const suffix = candidate.slice(query.length);
-    // 明确季号/篇章标记仍属于较强关联，但不能压过完整标题相等的作品。
-    if (/^(?:[0-9一二三四五六七八九十]+|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]|s\d+|season\s*\d+|part\s*\d+|第[0-9一二三四五六七八九十]+[季部篇])/.test(suffix)) return 500;
-    // 共享系列前缀但带有独立副标题（如“斗罗大陆Ⅱ绝世唐门”）降为次级候选。
+    const season = getSearchCandidateSeason(suffix);
+    // 季数越小排序越靠前；完整作品名仍始终优先。
+    if (season !== null && Number.isFinite(season) && season > 0) return Math.max(1, 500 - season);
+    // 共享系列前缀但带有独立副标题（如“斗罗大陆Ⅱ绝世唐门”以外的外传名）降为次级候选。
     return 300;
   }
   if (candidate.includes(query)) return 200;
