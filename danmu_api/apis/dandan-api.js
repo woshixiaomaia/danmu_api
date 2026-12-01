@@ -28,6 +28,7 @@ import { isHongguoPlayerUrl, isHongguoSeriesId } from "../sources/hongguo.js";
 import BilibiliSource from "../sources/bilibili.js"; // resolveB23Link 为 BilibiliSource 实例方法，单测中仍需直接 new
 import { Anime, AnimeMatch, Episodes, Bangumi } from "../models/dandan-model.js";
 import { createPhaseTimer, describeConfigValue, maskCredentialParams, markStepActive, peekConfigEffects, traceStep, recordConfigEffect } from "../utils/pipeline-trace.js";
+import { withSourceSearchTimeout } from "../utils/source-search-timeout.js";
 
 // =====================
 // 兼容弹弹play接口
@@ -1117,8 +1118,15 @@ async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, ta
       return task;
     });
 
-    // 并发执行所有逐源管道，每个管道内部 search 完成后立即衔接 handleAnimes
-    const pipelineResults = await Promise.allSettled(pipelineTasks.map(task => task.promise));
+    // 每个来源的完整 search + handleAnimes 管道独立设定总时限。
+    // 避免单个来源串行请求过多导致整个搜索被 Promise.allSettled 无限拖住。
+    // 15 秒为整段来源预算；超时来源跳过，但其他来源的结果仍按 SOURCE_ORDER 合并。
+    const sourceSearchTimeoutMs = 15000;
+    const pipelineResults = await Promise.allSettled(pipelineTasks.map(task =>
+      withSourceSearchTimeout(task.promise, sourceSearchTimeoutMs, task.key).finally(() => {
+        task.elapsedMs = Math.max(0, Math.round(Date.now() - task.startedAt));
+      })
+    ));
 
     // 按SOURCE_ORDER顺序合并各管道的独立结果到目标容器
     // 先处理的源数据优先保留（animeId去重、detailStore键去重）
