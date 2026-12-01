@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractTitleSeasonEpisode, getBangumi, matchAnime, searchEpisodes } from '../../apis/dandan-api.js';
+import { extractTitleSeasonEpisode, getBangumi, matchAnime, searchEpisodes, scoreSearchTitleSpecificity } from '../../apis/dandan-api.js';
 import { getFongmiDanmaku } from '../../apis/clients/fongmi-api.js';
 import { Globals } from '../../configs/globals.js';
 import { setSearchCache } from '../../utils/cache-util.js';
@@ -9,6 +9,18 @@ import AIClient from '../../utils/ai-util.js';
 import VodSource from '../../sources/vod.js';
 import { mockJsonResponse, withMockFetch } from '../helpers/context.js';
 import { createFavoriteAnime, favoriteSearchResult, resetFavoriteState } from '../helpers/favorites.js';
+
+test('搜索排序优先完整作品名，系列衍生作品仍保留为次级候选', () => {
+  const exact = scoreSearchTitleSpecificity('斗罗大陆(2018)【动漫】from dandan', '斗罗大陆');
+  const sequel = scoreSearchTitleSpecificity('斗罗大陆Ⅱ绝世唐门(2023)【3D网络放送】from dandan', '斗罗大陆');
+  const spinOff = scoreSearchTitleSpecificity('斗罗大陆 双神战双神(2023)【3D网络放送】from dandan', '斗罗大陆');
+
+  assert.equal(exact, 1000);
+  assert.ok(sequel < exact);
+  assert.ok(spinOff < exact);
+  assert.ok(sequel > 0);
+  assert.ok(spinOff > 0);
+});
 
 function makeAnime(title, id, source, labels) {
   const anime = createFavoriteAnime(title, labels.length, id);
