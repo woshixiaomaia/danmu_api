@@ -73,6 +73,16 @@ function getLastSearchRedisKey(clientIp) {
   return `yamby:last-search:${md5(String(clientIp || ''))}`;
 }
 
+function hasUsableUpstash() {
+  if (!globals.redisValid || !globals.redisUrl || !globals.redisToken) return false;
+  try {
+    const url = new URL(globals.redisUrl);
+    return url.protocol === 'https:' || url.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 function decodeLastSearchContext(raw) {
   let value = raw?.result ?? raw;
   if (typeof value === 'string') {
@@ -89,7 +99,7 @@ async function rememberLastSearchContext(clientIp, data) {
   const context = getLastSearch(clientIp);
   const key = getLastSearchRedisKey(clientIp);
   const writes = [];
-  if (globals.redisValid) {
+  if (hasUsableUpstash()) {
     writes.push(setRedisKeyWithExpiry(key, context, LAST_SEARCH_CONTEXT_TTL_SECONDS));
   }
    if (writes.length) {
@@ -108,7 +118,7 @@ async function resolveLastSearchContext(clientIp) {
   const local = decodeLastSearchContext(getLastSearch(clientIp));
   const key = getLastSearchRedisKey(clientIp);
   const reads = [];
-  if (globals.redisValid) reads.push(getRedisKey(key).then(decodeLastSearchContext).catch(() => null));
+  if (hasUsableUpstash()) reads.push(getRedisKey(key).then(decodeLastSearchContext).catch(() => null));
    if (!reads.length) return local;
   const persisted = (await Promise.all(reads)).filter(Boolean);
   return [local, ...persisted].filter(Boolean).sort((a, b) => Number(b.timestamp) - Number(a.timestamp))[0] || null;
@@ -119,7 +129,7 @@ async function persistLastSelectMap(animeId) {
   if (globals.localCacheValid) {
     writeCacheToFile('lastSelectMap', JSON.stringify(Object.fromEntries(globals.lastSelectMap)));
   }
-  if (globals.redisValid) {
+  if (hasUsableUpstash()) {
     await setRedisKey('lastSelectMap', globals.lastSelectMap);
   }
 }
