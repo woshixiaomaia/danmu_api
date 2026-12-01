@@ -152,7 +152,7 @@ async function rememberManualSelection(clientIp, commentId, animeId, source, epi
   if (!titleMatchesSearch) return false;
 
   const offset = lastSearch.episode && episodeTitle ? `${lastSearch.episode}:${episodeTitle}` : null;
-  setPreferForTitle(lastSearch.title, animeId, source);
+  setPreferForTitle(lastSearch.title, animeId, source, null, offset, lastSearch.season ?? null);
   log('info', `[system] [match] Saved manual preference for "${lastSearch.title}": animeId=${animeId}, source=${source}`);
   await persistLastSelectMap(animeId);
   if (globals.localRedisValid) await setLocalRedisKey('lastSelectMap', globals.lastSelectMap);
