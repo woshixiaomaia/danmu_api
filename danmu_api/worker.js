@@ -466,7 +466,7 @@ async function handleRequest(req, env, deployPlatform, clientIp) {
 
   // GET /api/v2/search/anime
   if (path === "/api/v2/search/anime" && method === "GET") {
-    return searchAnime(url);
+    return searchAnime(url, null, null, null, null, false, undefined, clientIp);
   }
 
   // GET /api/v2/search/episodes
