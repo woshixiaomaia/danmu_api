@@ -151,7 +151,7 @@ async function rememberManualSelection(clientIp, commentId, animeId, source, epi
     ));
   if (!titleMatchesSearch) return false;
 
-  const selectedSeason = lastSearch.season ?? extractSeasonNumberFromAnimeTitle(animeTitle);
+  const selectedSeason = lastSearch.season ?? extractSeasonNumberFromAnimeTitle(animeTitle)?.season ?? null;
   const offset = lastSearch.episode && episodeTitle ? `${lastSearch.episode}:${episodeTitle}` : null;
   setPreferForTitle(lastSearch.title, animeId, source, selectedSeason ?? null, offset, selectedSeason ?? null);
   log('info', `[system] [match] Saved manual preference for "${lastSearch.title}": animeId=${animeId}, source=${source}`);
