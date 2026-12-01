@@ -41,6 +41,21 @@ test('跨来源时也优先同一作品的第一季，非季候选与同季来�
   ]);
 });
 
+test('请求明确指定季数时，跨来源排序优先指定季，而非默认第一季', () => {
+  const candidates = [
+    { animeTitle: '示例剧(2019)【电视剧】from dandan', source: 'dandan' },
+    { animeTitle: '示例剧2(2024)【电视剧】from tencent', source: 'tencent' },
+    { animeTitle: '示例剧3(2026)【电视剧】from bilibili', source: 'bilibili' },
+  ];
+
+  const ordered = orderSearchCandidatesBySeason(candidates, '示例剧', 3);
+  assert.deepEqual(ordered.map(item => item.animeTitle), [
+    '示例剧3(2026)【电视剧】from bilibili',
+    '示例剧(2019)【电视剧】from dandan',
+    '示例剧2(2024)【电视剧】from tencent',
+  ]);
+});
+
 test('没有季数参数时，同系列候选按第一季到最新季排序，不跟随源站倒序', () => {
   const first = scoreSearchTitleSpecificity('庆余年(2019)【电视剧】from tencent', '庆余年');
   const secondArabic = scoreSearchTitleSpecificity('庆余年2(2024)【电视剧】from tencent', '庆余年');
