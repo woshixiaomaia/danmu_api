@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { extractTitleSeasonEpisode, getBangumi, getComment, matchAnime, orderSearchCandidatesBySeason, searchAnime, searchEpisodes, scoreSearchTitleSpecificity } from '../../apis/dandan-api.js';
 import { getFongmiDanmaku } from '../../apis/clients/fongmi-api.js';
 import { Globals } from '../../configs/globals.js';
-import { getLastSearch, getPreferAnimeId, setPreferForTitle, setSearchCache } from '../../utils/cache-util.js';
+import { getLastSearch, getPreferAnimeId, setSearchCache } from '../../utils/cache-util.js';
 import { addFavorite } from '../../utils/favorite-util.js';
 import AIClient from '../../utils/ai-util.js';
 import VodSource from '../../sources/vod.js';
@@ -91,25 +91,7 @@ async function match(fileName) {
   return (await matchAnime(new URL(request.url), request, 'offline')).json();
 }
 
-test('手动匹配记忆严格按季隔离，已知季数不回退到 default 或其他季', () => {
-  const title = '跨季隔离记忆测试剧';
-  Globals.lastSelectMap.delete(title);
-
-  setPreferForTitle(title, 910001, 'bilibili', 1);
-  setPreferForTitle(title, 930001, 'qq', 3);
-  setPreferForTitle(title, 990001, 'legacy', null);
-
-  assert.equal(getPreferAnimeId(title, 1)[0], 910001, '第一季只读取第一季记忆');
-  assert.equal(getPreferAnimeId(title, 3)[0], 930001, '第三季只读取第三季记忆');
-  assert.equal(getPreferAnimeId(title, 2)[0], null, '第二季没有记忆时不得借用第一季、第三季或 default');
-  assert.equal(getPreferAnimeId(title, null)[0], 990001, '未提供季数时仍可读取 legacy default');
-
-  setPreferForTitle(title, 910002, 'bilibili', 1);
-  assert.equal(getPreferAnimeId(title, 1)[0], 910002, '更新第一季不会覆盖第三季');
-  assert.equal(getPreferAnimeId(title, 3)[0], 930001, '第三季记忆保持不变');
-});
-
-test('Yamby 手动搜索后选择的作品会记忆到对应季，即使弹幕缓存命中', async () => {
+test('Yamby 手动搜索后选择的作品会按标题记忆，即使弹幕缓存命中', async () => {
   const title = '手动记忆测试剧';
   const clientIp = '198.51.100.23';
   const anime = makeAnime(`${title} 第三季(2026)【电视剧】from bilibili`, 916701, 'bilibili', ['【bilibili】第1集']);
@@ -137,8 +119,9 @@ test('Yamby 手动搜索后选择的作品会记忆到对应季，即使弹幕�
   const commentResponse = await getComment(`/api/v2/comment/${anime.links[0].id}`, 'json', false, clientIp);
   assert.equal(commentResponse.status, 200, '使用已有弹幕缓存返回，不需要重新抓取');
 
-  assert.equal(getPreferAnimeId(title, 3)[0], anime.animeId, '选择第三季后，后续匹配优先使用第三季作品');
-  assert.equal(getPreferAnimeId(title, 1)[0], null, '第三季的手动记忆不能泄漏到第一季');
+  assert.equal(getPreferAnimeId(title)[0], anime.animeId, '手动选择写入标题记忆');
+  assert.equal(getPreferAnimeId(title, 1)[0], anime.animeId, '后续播放请求复用该标题记忆');
+  assert.equal(getPreferAnimeId(title, 3)[0], anime.animeId, '不再区分季数，统一复用最近手动选择');
 });
 
 test('中文剧名解析不会把 SxxExx 集数标记重新吞进剧名', async () => {
