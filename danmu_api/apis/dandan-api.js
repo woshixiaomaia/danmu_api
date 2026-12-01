@@ -705,6 +705,29 @@ function orderSearchResults(animes, preference, getEpisodePlatforms, platform = 
   });
 }
 
+/**
+ * 搜索结果标题相关度：完整作品名必须优先于仅共享系列前缀的衍生作品。
+ * 这里只调整排序，不删除候选，避免把用户真正要找的续作/外传过滤掉。
+ */
+export function scoreSearchTitleSpecificity(candidateTitle, queryTitle) {
+  if (!candidateTitle || !queryTitle) return 0;
+  const candidate = normalizeTitleForMatch(extractAnimeTitle(String(candidateTitle))).toLowerCase();
+  const query = normalizeTitleForMatch(String(queryTitle)).toLowerCase();
+  if (!candidate || !query) return 0;
+  if (candidate === query) return 1000;
+
+  if (candidate.startsWith(query)) {
+    const suffix = candidate.slice(query.length);
+    // 明确季号/篇章标记仍属于较强关联，但不能压过完整标题相等的作品。
+    if (/^(?:[0-9一二三四五六七八九十]+|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]|s\d+|season\s*\d+|part\s*\d+|第[0-9一二三四五六七八九十]+[季部篇])/.test(suffix)) return 500;
+    // 共享系列前缀但带有独立副标题（如“斗罗大陆Ⅱ绝世唐门”）降为次级候选。
+    return 300;
+  }
+  if (candidate.includes(query)) return 200;
+  if (query.includes(candidate)) return 100;
+  return 0;
+}
+
 async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, targetPlatform, forceRefresh, preference) {
   let queryTitle = url.searchParams.get("keyword");
 
@@ -761,11 +784,30 @@ async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, ta
     },
   });
   const resolveSearchAnimeDetail = anime => resolveAnimeDetailForSearch(anime, requestAnimeDetailsMap);
-  const ordered = animes => orderSearchResults(animes, preference, anime => {
-    const links = resolveSearchAnimeDetail(anime)?.links || [];
-    const relevant = queryEpisode === null ? links : (groupEpisodeAlternatives(links).find(group => group.number === queryEpisode)?.indices || []).map(index => links[index]);
-    return relevant.map(link => extractEpisodeTitle(link.title || ''));
-  }, targetPlatform || preference?.platform);
+  const ordered = animes => {
+    const preferred = orderSearchResults(animes, preference, anime => {
+      const links = resolveSearchAnimeDetail(anime)?.links || [];
+      const relevant = queryEpisode === null ? links : (groupEpisodeAlternatives(links).find(group => group.number === queryEpisode)?.indices || []).map(index => links[index]);
+      return relevant.map(link => extractEpisodeTitle(link.title || ''));
+    }, targetPlatform || preference?.platform);
+    // 标题精确度优先于来源/平台偏好；相同精确度时保留原有偏好排序和来源顺序。
+    // 标题精确度只在同一来源内部排序，绝不跨来源改写 SOURCE_ORDER。
+    // 这样既能让同源的完整作品名优先于续作/外传，又保留用户配置的来源优先级。
+    const sourceGroups = new Map();
+    preferred.forEach((anime, index) => {
+      const source = anime.source || 'unknown';
+      if (!sourceGroups.has(source)) sourceGroups.set(source, []);
+      sourceGroups.get(source).push({
+        anime,
+        index,
+        score: scoreSearchTitleSpecificity(anime.animeTitle, queryTitle),
+      });
+    });
+    return [...sourceGroups.values()]
+      .flatMap(group => group
+        .sort((a, b) => b.score - a.score || a.index - b.index)
+        .map(item => item.anime));
+  };
 
   const logCandidatePreview = (animes, label = 'Candidate preview') => {
     const orderedAnimes = ordered(animes);
