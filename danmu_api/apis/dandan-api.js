@@ -879,7 +879,7 @@ async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, ta
         : (groupEpisodeAlternatives(links).find(group => group.number === queryEpisode)?.indices || []).map(linkIndex => links[linkIndex]);
       const episodes = relevant.slice(0, 4).map(link => {
         const id = link.id ?? link.episodeId ?? link.commentId ?? '';
-        const title = String(link.title || link.episodeTitle || '').replace(/\s+/g, ' ').slice(0, 90);
+        const title = String(link.title || link.episodeTitle || '').replace(/\\s+/g, ' ').slice(0, 90);
         return { id: String(id || ''), title };
       }).filter(item => item.id || item.title);
       return {
