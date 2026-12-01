@@ -739,7 +739,10 @@ function getSearchCandidateSeasonForQuery(candidateTitle, queryTitle) {
   const candidate = normalizeTitleForMatch(extractAnimeTitle(String(candidateTitle || ''))).toLowerCase();
   const query = normalizeTitleForMatch(String(queryTitle || '')).toLowerCase();
   if (!candidate || !query || !candidate.startsWith(query)) return null;
-  if (candidate === query) return 1;
+  if (candidate === query) {
+    // 查询词本身带季号时，精确命中应保留用户指定的季，而不是误当作第一季。
+    return extractSeasonNumberFromAnimeTitle(String(queryTitle)).season ?? 1;
+  }
   return getSearchCandidateSeason(candidate.slice(query.length));
 }
 
