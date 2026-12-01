@@ -5,10 +5,10 @@ import { simplized } from '../utils/zh-util.js';
 import { platformKey, platformTitleKey } from '../utils/platform-util.js';
 import { getRedisKey, setRedisKey, setRedisKeyWithExpiry, updateRedisCaches } from "../utils/redis-util.js";
 import { getLocalRedisKey, setLocalRedisKey, setLocalRedisKeyWithExpiry, updateLocalRedisCaches } from "../utils/local-redis-util.js";
-import { simpleHash } from "../utils/codec-util.js";
+import { md5 } from "../utils/codec-util.js";
 import {
     setCommentCache, addAnime, findAnimeIdByCommentId, findTitleById, findUrlById, getCommentCache, getPreferAnimeId,
-    getSearchCache, relatedAnimeDetails, removeEarliestAnime, resolveAnimeById, resolveAnimeByIdFromDetailStore, setPreferByAnimeId, setPreferForTitle, setSearchCache, storeAnimeIdsToMap, writeCacheToFile,
+    getSearchCache, relatedAnimeDetails, removeEarliestAnime, resolveAnimeById, resolveAnimeByIdFromDetailStore, setPreferForTitle, setSearchCache, storeAnimeIdsToMap, writeCacheToFile,
     updateLocalCaches, setLastSearch, getLastSearch, findAnimeTitleById, findIndexById, hasSeasonSpecificPreference, hasLegacySeasonPreference, getAddAnimeError, mergeAddAnimeError
 } from "../utils/cache-util.js";
 import { resolveFavoriteForSearchKeyword } from "../utils/favorite-util.js";
@@ -70,7 +70,7 @@ const LAST_SEARCH_CONTEXT_TTL_MS = 3 * 60 * 1000;
 const LAST_SEARCH_CONTEXT_TTL_SECONDS = 180;
 
 function getLastSearchRedisKey(clientIp) {
-  return `yamby:last-search:${simpleHash(String(clientIp || ''))}`;
+  return `yamby:last-search:${md5(String(clientIp || ''))}`;
 }
 
 function decodeLastSearchContext(raw) {
