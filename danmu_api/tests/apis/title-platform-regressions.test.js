@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { extractTitleSeasonEpisode, getBangumi, getComment, matchAnime, orderSearchCandidatesBySeason, searchAnime, searchEpisodes, scoreSearchTitleSpecificity } from '../../apis/dandan-api.js';
 import { getFongmiDanmaku } from '../../apis/clients/fongmi-api.js';
 import { Globals } from '../../configs/globals.js';
-import { getLastSearch, getPreferAnimeId, hasSeasonSpecificPreference, setSearchCache } from '../../utils/cache-util.js';
+import { getLastSearch, getPreferAnimeId, hasSeasonSpecificPreference, setPreferForTitle, setSearchCache } from '../../utils/cache-util.js';
 import { addFavorite } from '../../utils/favorite-util.js';
 import AIClient from '../../utils/ai-util.js';
 import VodSource from '../../sources/vod.js';
@@ -126,6 +126,23 @@ test('Yamby 手动搜索后选择的作品会按标题记忆，即使弹幕缓�
   assert.equal(hasSeasonSpecificPreference(title, 1), false, '第三季记忆不应阻止第一季的独立匹配');
   assert.equal(hasSeasonSpecificPreference(title, 3), true, '第三季显式记忆应优先于自动映射');
   assert.equal(hasSeasonSpecificPreference(title, null), false, '季数未知时不应借用第三季记忆');
+});
+
+test('同一剧名的不同季手动选择互不覆盖', () => {
+  const title = '分季手动记忆隔离测试';
+  resetFavoriteState({ LOG_LEVEL: 'error' });
+  Globals.lastSelectMap.delete(title);
+
+  setPreferForTitle(title, 910001, 'bilibili', 1);
+  setPreferForTitle(title, 930003, 'hanjutv', 3);
+
+  assert.equal(getPreferAnimeId(title, 1)[0], 910001, '第一季保留第一季手动选择');
+  assert.equal(getPreferAnimeId(title, 2)[0], null, '没有第二季记忆时不能借用其他季');
+  assert.equal(getPreferAnimeId(title, 3)[0], 930003, '第三季保留第三季手动选择');
+  assert.equal(getPreferAnimeId(title)[0], null, '季数未知时不应任选某一季的记忆');
+  assert.equal(hasSeasonSpecificPreference(title, 1), true);
+  assert.equal(hasSeasonSpecificPreference(title, 3), true);
+  assert.equal(hasSeasonSpecificPreference(title, 2), false);
 });
 
 test('中文剧名解析不会把 SxxExx 集数标记重新吞进剧名', async () => {
