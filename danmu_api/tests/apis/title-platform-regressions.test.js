@@ -145,6 +145,19 @@ test('同一剧名的不同季手动选择互不覆盖', () => {
   assert.equal(hasSeasonSpecificPreference(title, 2), false);
 });
 
+test('后续自动播放优先使用同季最近一次手动选择的作品', async () => {
+  const title = '手动记忆自动匹配验证剧';
+  const first = makeAnime(`${title} 第一季(2024)【电视剧】from tencent`, 916801, 'tencent', ['【qq】第1集']);
+  const selected = makeAnime(`${title} 第一季(2024)【电视剧】from bilibili`, 916802, 'bilibili', ['【bilibili】第1集']);
+  seed(title, [first, selected], '', { REMEMBER_LAST_SELECT: 'true' });
+  setPreferForTitle(title, selected.animeId, selected.source, 1, null, 1);
+
+  const result = await match(`${title} S01E01`);
+  assert.equal(result.isMatched, true);
+  assert.equal(result.matches[0]?.animeId, selected.animeId, '自动匹配必须优先使用本季手动选择的候选');
+  assert.equal(result.matches[0]?.source, selected.source);
+});
+
 test('中文剧名解析不会把 SxxExx 集数标记重新吞进剧名', async () => {
   resetFavoriteState({ LOG_LEVEL: 'error' });
   const parsed = await extractTitleSeasonEpisode('力量之戒 S01E01');
