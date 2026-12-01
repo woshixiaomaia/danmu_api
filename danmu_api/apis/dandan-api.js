@@ -4,7 +4,7 @@ import { log } from '../utils/log-util.js'
 import { simplized } from '../utils/zh-util.js';
 import { platformKey, platformTitleKey } from '../utils/platform-util.js';
 import { getRedisKey, setRedisKey, setRedisKeyWithExpiry, updateRedisCaches } from "../utils/redis-util.js";
-import { getLocalRedisKey, setLocalRedisKey, setLocalRedisKeyWithExpiry, updateLocalRedisCaches } from "../utils/local-redis-util.js";
+import { setLocalRedisKey, updateLocalRedisCaches } from "../utils/local-redis-util.js";
 import { md5 } from "../utils/codec-util.js";
 import {
     setCommentCache, addAnime, findAnimeIdByCommentId, findTitleById, findUrlById, getCommentCache, getPreferAnimeId,
@@ -92,10 +92,7 @@ async function rememberLastSearchContext(clientIp, data) {
   if (globals.redisValid) {
     writes.push(setRedisKeyWithExpiry(key, context, LAST_SEARCH_CONTEXT_TTL_SECONDS));
   }
-  if (globals.localRedisValid) {
-    writes.push(setLocalRedisKeyWithExpiry(key, context, LAST_SEARCH_CONTEXT_TTL_SECONDS));
-  }
-  if (writes.length) {
+   if (writes.length) {
     const results = await Promise.allSettled(writes);
     for (const result of results) {
       if (result.status === 'rejected' || result.value?.result !== 'OK') {
@@ -112,8 +109,7 @@ async function resolveLastSearchContext(clientIp) {
   const key = getLastSearchRedisKey(clientIp);
   const reads = [];
   if (globals.redisValid) reads.push(getRedisKey(key).then(decodeLastSearchContext).catch(() => null));
-  if (globals.localRedisValid) reads.push(getLocalRedisKey(key).then(decodeLastSearchContext).catch(() => null));
-  if (!reads.length) return local;
+   if (!reads.length) return local;
   const persisted = (await Promise.all(reads)).filter(Boolean);
   return [local, ...persisted].filter(Boolean).sort((a, b) => Number(b.timestamp) - Number(a.timestamp))[0] || null;
 }
@@ -123,10 +119,9 @@ async function persistLastSelectMap(animeId) {
   if (globals.localCacheValid) {
     writeCacheToFile('lastSelectMap', JSON.stringify(Object.fromEntries(globals.lastSelectMap)));
   }
-  const writes = [];
-  if (globals.redisValid) writes.push(setRedisKey('lastSelectMap', globals.lastSelectMap));
-  if (globals.localRedisValid) writes.push(setLocalRedisKey('lastSelectMap', globals.lastSelectMap));
-  await Promise.allSettled(writes);
+  if (globals.redisValid) {
+    await setRedisKey('lastSelectMap', globals.lastSelectMap);
+  }
 }
 
 async function rememberManualSelection(clientIp, commentId, animeId, source, episodeTitle, animeTitle, animeAliases, lastSearch) {
