@@ -769,7 +769,7 @@ async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, ta
 
   const logCandidatePreview = (animes, label = 'Candidate preview') => {
     const orderedAnimes = ordered(animes);
-    const preview = orderedAnimes.slice(0, 12).map((anime, index) => {
+    const candidates = orderedAnimes.slice(0, 12).map((anime, index) => {
       const links = resolveSearchAnimeDetail(anime)?.links || [];
       const relevant = queryEpisode === null
         ? links
@@ -777,10 +777,26 @@ async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, ta
       const episodes = relevant.slice(0, 4).map(link => {
         const id = link.id ?? link.episodeId ?? link.commentId ?? '';
         const title = String(link.title || link.episodeTitle || '').replace(/\\s+/g, ' ').slice(0, 90);
-        return id ? `${id}:${title}` : title;
-      }).filter(Boolean).join(' | ');
-      return `${index + 1}. animeId=${anime.animeId}; source=${anime.source || 'unknown'}; title=${String(anime.animeTitle || '').slice(0, 100)}; targetEpisodes=${episodes || 'none'}`;
+        return { id: String(id || ''), title };
+      }).filter(item => item.id || item.title);
+      return {
+        rank: index + 1,
+        animeId: String(anime.animeId ?? ''),
+        source: String(anime.source || 'unknown'),
+        title: String(anime.animeTitle || '').slice(0, 100),
+        targetEpisodes: episodes,
+      };
     });
+    // 候选快照写入请求追踪并随 pipelineTraces 保存到 Upstash，
+    // 不依赖某个 EdgeOne 实例的临时 logBuffer。
+    traceStep('搜索·候选预览', Date.now(), {
+      status: 'ok',
+      inputs: { count: orderedAnimes.length, previewCount: candidates.length },
+      outputs: { candidates },
+    });
+    const preview = candidates.map(item =>
+      `${item.rank}. animeId=${item.animeId}; source=${item.source}; title=${item.title}; targetEpisodes=${item.targetEpisodes.map(ep => ep.id ? `${ep.id}:${ep.title}` : ep.title).join(' | ') || 'none'}`
+    );
     log("info", `[system] [searchAnime] ${label} (top ${preview.length}/${orderedAnimes.length}): ${preview.join(' || ')}`);
   };
 
