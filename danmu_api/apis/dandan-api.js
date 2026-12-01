@@ -1344,13 +1344,33 @@ async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, ta
       },
     });
 
+    // 诊断候选排序：保留 API 响应不变，只在服务端日志记录前 12 个候选及目标集标题，
+    // 便于把 Yamby 后续请求的 animeId/commentId 反查到本次搜索结果。
+    const orderedResponseAnimes = ordered(responseAnimes);
+    const candidatePreview = orderedResponseAnimes.slice(0, 12).map((anime, index) => {
+      const detail = resolveSearchAnimeDetail(anime);
+      const links = detail?.links || [];
+      let relevantLinks = links;
+      if (queryEpisode !== null) {
+        const group = groupEpisodeAlternatives(links).find(item => item.number === queryEpisode);
+        relevantLinks = group ? group.indices.map(linkIndex => links[linkIndex]) : [];
+      }
+      const episodePreview = relevantLinks.slice(0, 4).map(link => {
+        const id = link.id ?? link.episodeId ?? link.commentId ?? '';
+        const title = String(link.title || link.episodeTitle || '').replace(/\\s+/g, ' ').slice(0, 90);
+        return id ? `${id}:${title}` : title;
+      }).filter(Boolean).join(' | ');
+      return `${index + 1}. animeId=${anime.animeId}; source=${anime.source || 'unknown'}; title=${String(anime.animeTitle || '').slice(0, 100)}; targetEpisodes=${episodePreview || 'none'}`;
+    });
+    log("info", `[system] [searchAnime] Candidate preview (top ${candidatePreview.length}/${orderedResponseAnimes.length}): ${candidatePreview.join(' || ')}`);
+
     // errorMessage 只在"没有结果"时承载 addAnime 写入失败原因；结果可用时它不是错误而是提示，
     // 放进 errorMessage 会让按"非空即报错"判断的客户端误报。
     return jsonResponse({
       errorCode: 0,
       success: true,
       errorMessage: responseAnimes.length === 0 ? getAddAnimeError(requestAnimeDetailsMap) : "",
-      animes: ordered(responseAnimes),
+      animes: orderedResponseAnimes,
       tmdbSeasonBoundaries,
     });
 
