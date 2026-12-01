@@ -33,10 +33,10 @@ jobs:
         with:
           cmdline-tools-version: '15859902'
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
-      - name: Set up Gradle 9.3.1
+      - name: Set up Gradle 9.5.0
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.3.1'
+          gradle-version: '9.5.0'
       - name: Build official ExoPlayer sample
         working-directory: smoothmotion
         run: gradle :sample:assembleDebug --no-daemon
