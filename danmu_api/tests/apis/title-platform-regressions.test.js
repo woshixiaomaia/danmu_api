@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractTitleSeasonEpisode, getBangumi, matchAnime, orderSearchCandidatesBySeason, searchEpisodes, scoreSearchTitleSpecificity } from '../../apis/dandan-api.js';
+import { extractTitleSeasonEpisode, getBangumi, getComment, matchAnime, orderSearchCandidatesBySeason, searchAnime, searchEpisodes, scoreSearchTitleSpecificity } from '../../apis/dandan-api.js';
 import { getFongmiDanmaku } from '../../apis/clients/fongmi-api.js';
 import { Globals } from '../../configs/globals.js';
-import { setSearchCache } from '../../utils/cache-util.js';
+import { getLastSearch, getPreferAnimeId, setSearchCache } from '../../utils/cache-util.js';
 import { addFavorite } from '../../utils/favorite-util.js';
 import AIClient from '../../utils/ai-util.js';
 import VodSource from '../../sources/vod.js';
@@ -90,6 +90,35 @@ async function match(fileName) {
   const request = new Request('http://localhost/api/v2/match', { method: 'POST', body: JSON.stringify({ fileName }) });
   return (await matchAnime(new URL(request.url), request, 'offline')).json();
 }
+
+test('Yamby 手动搜索后选择的作品会记忆到对应季，即使弹幕缓存命中', async () => {
+  const title = '手动记忆测试剧';
+  const clientIp = '198.51.100.23';
+  const anime = makeAnime(`${title} 第三季(2026)【电视剧】from bilibili`, 916701, 'bilibili', ['【bilibili】第1集']);
+  resetFavoriteState({
+    LOG_LEVEL: 'error',
+    REMEMBER_LAST_SELECT: 'true',
+    COMMENT_CACHE_MIN_COUNT: '0',
+    COMMENT_CACHE_MINUTES: '3',
+  });
+  Globals.animes = [anime];
+  Globals.episodeIds = anime.links.map(link => ({ ...link }));
+  Globals.commentCache.set(anime.links[0].url, { comments: [], timestamp: Date.now() });
+  const details = new Map([[String(anime.animeId), anime]]);
+  setSearchCache(title, [favoriteSearchResult(anime)], details);
+
+  const searchUrl = new URL('http://localhost/api/v2/search/anime');
+  searchUrl.searchParams.set('keyword', title);
+  const searchResponse = await searchAnime(searchUrl, null, null, null, null, false, undefined, clientIp);
+  assert.equal(searchResponse.status, 200);
+  assert.equal(getLastSearch(clientIp)?.title, title, '缓存命中的手动搜索也要保存搜索上下文');
+
+  const commentResponse = await getComment(`/api/v2/comment/${anime.links[0].id}`, 'json', false, clientIp);
+  assert.equal(commentResponse.status, 200, '使用已有弹幕缓存返回，不需要重新抓取');
+
+  assert.equal(getPreferAnimeId(title, 3)[0], anime.animeId, '选择第三季后，后续匹配优先使用第三季作品');
+  assert.equal(getPreferAnimeId(title, 1)[0], null, '第三季的手动记忆不能泄漏到第一季');
+});
 
 test('中文剧名解析不会把 SxxExx 集数标记重新吞进剧名', async () => {
   resetFavoriteState({ LOG_LEVEL: 'error' });
