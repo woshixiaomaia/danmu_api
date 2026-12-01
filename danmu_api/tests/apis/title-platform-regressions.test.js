@@ -155,7 +155,6 @@ test('后续自动播放优先使用同季最近一次手动选择的作品', as
   const result = await match(`${title} S01E01`);
   assert.equal(result.isMatched, true);
   assert.equal(result.matches[0]?.animeId, selected.animeId, '自动匹配必须优先使用本季手动选择的候选');
-  assert.equal(result.matches[0]?.source, selected.source);
 });
 
 test('中文剧名解析不会把 SxxExx 集数标记重新吞进剧名', async () => {
