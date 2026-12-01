@@ -142,18 +142,6 @@ async function rememberManualSelection(clientIp, commentId, animeId, source, epi
     return false;
   }
 
-  const selectedAnime = resolveAnimeById(animeId, null, source);
-  const selectedSeason = lastSearch.season !== null && lastSearch.season !== undefined
-    ? Number(lastSearch.season)
-    : resolveCandidateSeason(selectedAnime || { animeTitle, aliases: animeAliases });
-  if (!Number.isFinite(selectedSeason) || selectedSeason <= 0) return false;
-  if (lastSearch.season !== null && lastSearch.season !== undefined
-    && selectedAnime && hasExplicitCandidateSeason(selectedAnime)
-    && resolveCandidateSeason(selectedAnime) !== selectedSeason) {
-    log('info', `[system] [match] Skip manual preference: selected S${resolveCandidateSeason(selectedAnime)} conflicts with searched S${selectedSeason}`);
-    return false;
-  }
-
   const aliases = Array.isArray(animeAliases) ? animeAliases : [];
   const titleMatchesSearch = titleMatches(animeTitle, lastSearch.title, null, true)
     || aliases.some(alias => titleMatches(alias, lastSearch.title, null, true))
@@ -164,8 +152,8 @@ async function rememberManualSelection(clientIp, commentId, animeId, source, epi
   if (!titleMatchesSearch) return false;
 
   const offset = lastSearch.episode && episodeTitle ? `${lastSearch.episode}:${episodeTitle}` : null;
-  setPreferForTitle(lastSearch.title, animeId, source, selectedSeason, offset);
-  log('info', `[system] [match] Saved manual preference for "${lastSearch.title}" S${selectedSeason}: animeId=${animeId}, source=${source}`);
+  setPreferForTitle(lastSearch.title, animeId, source);
+  log('info', `[system] [match] Saved manual preference for "${lastSearch.title}": animeId=${animeId}, source=${source}`);
   await persistLastSelectMap(animeId);
   if (globals.localRedisValid) await setLocalRedisKey('lastSelectMap', globals.lastSelectMap);
   return true;
