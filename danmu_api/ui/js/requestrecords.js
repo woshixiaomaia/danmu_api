@@ -250,6 +250,7 @@ const idValueCollapseLength = 180;
 const idFieldLabels = {
     // 搜索与匹配
     q: '搜索词', keyword: '搜索词', season: '季', episode: '集', year: '年份', animeId: '剧集 ID',
+    candidates: '候选列表', previewCount: '预览数量',
     fileName: '文件名', edition: '版本类型', sources: '检索源', rawCount: '原始候选', removedBy: '剔除',
     filtersApplied: '启用的过滤', beforeCount: '过滤前数量', filteredCount: '过滤后数量',
     cachedCount: '缓存条数', hit: '命中', cacheKey: '缓存键', ttlMinutes: '有效期（分钟）',
