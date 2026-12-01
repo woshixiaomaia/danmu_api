@@ -10,7 +10,6 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import androidx.annotation.OptIn
@@ -93,7 +92,7 @@ class SampleActivity : Activity() {
         player.play()
     }
 
-    private fun layout(): ScrollView {
+    private fun layout(): LinearLayout {
         toggle = Switch(this).apply {
             text = "Smooth motion (ON/OFF)"
             setTextColor(Color.WHITE)
@@ -154,7 +153,7 @@ class SampleActivity : Activity() {
             addView(targets, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         setTargetFps(120)
-        return ScrollView(this).apply { addView(content) }
+        return content
     }
 
     private fun setTargetFps(fps: Int) {
