@@ -735,6 +735,35 @@ function getSearchCandidateSeason(suffix) {
  * 这样源站即使把最新季放在首位，也不会让它抢走首季的默认匹配。
  * 这里只调整排序，不删除候选。
  */
+function getSearchCandidateSeasonForQuery(candidateTitle, queryTitle) {
+  const candidate = normalizeTitleForMatch(extractAnimeTitle(String(candidateTitle || ''))).toLowerCase();
+  const query = normalizeTitleForMatch(String(queryTitle || '')).toLowerCase();
+  if (!candidate || !query || !candidate.startsWith(query)) return null;
+  if (candidate === query) return 1;
+  return getSearchCandidateSeason(candidate.slice(query.length));
+}
+
+/**
+ * 跨来源稳定整理季序：只重排能明确识别为同一查询作品季序的候选，
+ * 非季候选保留原位置；同一季仍保留既有来源优先级。
+ */
+export function orderSearchCandidatesBySeason(animes, queryTitle) {
+  const result = [...(animes || [])];
+  const positions = [];
+  const ranked = [];
+  result.forEach((anime, index) => {
+    const season = getSearchCandidateSeasonForQuery(anime?.animeTitle, queryTitle);
+    if (season === null || !Number.isFinite(season) || season <= 0) return;
+    positions.push(index);
+    ranked.push({ anime, season, index });
+  });
+  ranked.sort((left, right) => left.season - right.season || left.index - right.index);
+  positions.forEach((position, index) => {
+    result[position] = ranked[index].anime;
+  });
+  return result;
+}
+
 export function scoreSearchTitleSpecificity(candidateTitle, queryTitle) {
   if (!candidateTitle || !queryTitle) return 0;
   const candidate = normalizeTitleForMatch(extractAnimeTitle(String(candidateTitle))).toLowerCase();
@@ -830,10 +859,12 @@ async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, ta
         score: scoreSearchTitleSpecificity(anime.animeTitle, queryTitle),
       });
     });
-    return [...sourceGroups.values()]
+    const sourceOrdered = [...sourceGroups.values()]
       .flatMap(group => group
         .sort((a, b) => b.score - a.score || a.index - b.index)
         .map(item => item.anime));
+    // 季数准确性优先于跨源的原始返回顺序；同一季内部仍保留来源顺序。
+    return orderSearchCandidatesBySeason(sourceOrdered, queryTitle);
   };
 
   const logCandidatePreview = (animes, label = 'Candidate preview') => {
