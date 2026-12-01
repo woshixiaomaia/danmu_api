@@ -792,7 +792,7 @@ export function setPreferByAnimeId(animeId, source, season = null, offset = null
   return null; // 如果没有找到匹配的 key，返回 null
 }
 
-export function setPreferForTitle(title, animeId, source, season = null, offset = null) {
+export function setPreferForTitle(title, animeId, source, season = null, offset = null, offsetSeason = season) {
   const key = String(title || '').trim();
   if (!key || animeId === null || animeId === undefined) return null;
 
@@ -804,7 +804,7 @@ export function setPreferForTitle(title, animeId, source, season = null, offset 
   const sourceBySeason = { ...(oldValue.sourceBySeason || {}), [seasonKey]: source };
   const explicitBySeason = { ...(oldValue.explicitBySeason || {}), [seasonKey]: true };
   const offsets = { ...(oldValue.offsets || {}) };
-  if (season !== null && offset !== null) offsets[seasonKey] = offset;
+  if (offset !== null) offsets[offsetSeason === null || offsetSeason === undefined ? seasonKey : String(offsetSeason)] = offset;
 
   if (globals.lastSelectMap.has(key)) globals.lastSelectMap.delete(key);
   globals.lastSelectMap.set(key, {
