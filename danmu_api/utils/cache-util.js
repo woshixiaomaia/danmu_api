@@ -825,9 +825,10 @@ export function hasSeasonSpecificPreference(title, season) {
   const value = globals.lastSelectMap.get(String(title || '').trim());
   if (!value) return false;
   const seasonKey = season === null || season === undefined ? null : String(season);
-  // 标题级手动记忆对所有季数生效，也应优先于自动映射规则。
-  return value.explicitBySeason?.default === true
-    || (seasonKey !== null && value.explicitBySeason?.[seasonKey] === true);
+  // 已知季数时只认该季的显式记忆，不能回退到其他季或无季记忆。
+  return seasonKey === null
+    ? value.explicitBySeason?.default === true
+    : value.explicitBySeason?.[seasonKey] === true;
 }
 
 export function hasLegacySeasonPreference(title, season) {
@@ -851,9 +852,9 @@ export function getPreferAnimeId(title, season = null) {
   const preferBySeason = value.preferBySeason || {};
   const sourceBySeason = value.sourceBySeason || {};
 
-  // 手动选择记忆按标题保存，供后续播放请求直接复用，不再增加季数分支。
-  const prefer = preferBySeason[seasonKey] ?? preferBySeason.default ?? value.prefer ?? null;
-  const source = sourceBySeason[seasonKey] ?? sourceBySeason.default ?? value.source ?? null;
+  // 季数明确时只使用该季记忆；无季请求才读取标题级默认记忆。
+  const prefer = preferBySeason[seasonKey] ?? (season === null ? value.prefer ?? null : null);
+  const source = sourceBySeason[seasonKey] ?? (season === null ? value.source ?? null : null);
   const offsets = value.offsets || null;
 
   return [prefer, source, offsets];
