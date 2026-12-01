@@ -42,7 +42,7 @@ jobs:
       - name: Test Yamby manual selection memory
         run: >-
           node --test --test-concurrency=1
-          --test-name-pattern='Yamby 手动搜索后选择的作品会按标题记忆|同一剧名的不同季手动选择互不覆盖'
+          --test-name-pattern='Yamby 手动搜索后选择的作品会按标题记忆|同一剧名的不同季手动选择互不覆盖|后续自动播放优先使用同季最近一次手动选择的作品'
           danmu_api/tests/apis/title-platform-regressions.test.js
 
   test:
