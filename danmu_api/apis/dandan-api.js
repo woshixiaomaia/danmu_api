@@ -712,13 +712,13 @@ function orderSearchResults(animes, preference, getEpisodePlatforms, platform = 
  */
 function getSearchCandidateSeason(suffix) {
   const value = String(suffix || '');
-  const explicit = value.match(/^(?:第)?([0-9一二三四五六七八九十百千万]+)\\s*(?:季|部|篇)/);
+  const explicit = value.match(/^(?:第)?([0-9一二三四五六七八九十百千万]+)\s*(?:季|部|篇)/);
   if (explicit) return convertChineseNumber(explicit[1]);
 
-  const named = value.match(/^(?:season|s|part)\\s*(\\d+)/i);
+  const named = value.match(/^(?:season|s|part)\s*(\d+)/i);
   if (named) return Number(named[1]);
 
-  const arabic = value.match(/^(\\d{1,2})(?!\\d)/);
+  const arabic = value.match(/^(\d{1,2})(?!\d)/);
   if (arabic) return Number(arabic[1]);
 
   const chinese = value.match(/^([一二三四五六七八九十]+)(?=$|[^一二三四五六七八九十])/);
@@ -747,7 +747,7 @@ export function scoreSearchTitleSpecificity(candidateTitle, queryTitle) {
     const season = getSearchCandidateSeason(suffix);
     // 季数越小排序越靠前；完整作品名仍始终优先。
     if (season !== null && Number.isFinite(season) && season > 0) return Math.max(1, 500 - season);
-    // 共享系列前缀但带有独立副标题（如“斗罗大陆Ⅱ绝世唐门”以外的外传名）降为次级候选。
+    // 共享系列前缀但带有独立副标题（如“斗罗大陆 双神战双神”）降为次级候选。
     return 300;
   }
   if (candidate.includes(query)) return 200;
@@ -845,7 +845,7 @@ async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, ta
         : (groupEpisodeAlternatives(links).find(group => group.number === queryEpisode)?.indices || []).map(linkIndex => links[linkIndex]);
       const episodes = relevant.slice(0, 4).map(link => {
         const id = link.id ?? link.episodeId ?? link.commentId ?? '';
-        const title = String(link.title || link.episodeTitle || '').replace(/\\s+/g, ' ').slice(0, 90);
+        const title = String(link.title || link.episodeTitle || '').replace(/\s+/g, ' ').slice(0, 90);
         return { id: String(id || ''), title };
       }).filter(item => item.id || item.title);
       return {
