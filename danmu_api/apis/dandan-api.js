@@ -791,10 +791,22 @@ async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, ta
       return relevant.map(link => extractEpisodeTitle(link.title || ''));
     }, targetPlatform || preference?.platform);
     // 标题精确度优先于来源/平台偏好；相同精确度时保留原有偏好排序和来源顺序。
-    return preferred
-      .map((anime, index) => ({ anime, index, score: scoreSearchTitleSpecificity(anime.animeTitle, queryTitle) }))
-      .sort((a, b) => b.score - a.score || a.index - b.index)
-      .map(item => item.anime);
+    // 标题精确度只在同一来源内部排序，绝不跨来源改写 SOURCE_ORDER。
+    // 这样既能让同源的完整作品名优先于续作/外传，又保留用户配置的来源优先级。
+    const sourceGroups = new Map();
+    preferred.forEach((anime, index) => {
+      const source = anime.source || 'unknown';
+      if (!sourceGroups.has(source)) sourceGroups.set(source, []);
+      sourceGroups.get(source).push({
+        anime,
+        index,
+        score: scoreSearchTitleSpecificity(anime.animeTitle, queryTitle),
+      });
+    });
+    return [...sourceGroups.values()]
+      .flatMap(group => group
+        .sort((a, b) => b.score - a.score || a.index - b.index)
+        .map(item => item.anime));
   };
 
   const logCandidatePreview = (animes, label = 'Candidate preview') => {
