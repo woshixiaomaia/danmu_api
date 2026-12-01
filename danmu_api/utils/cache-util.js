@@ -850,8 +850,14 @@ export function getPreferAnimeId(title, season = null) {
   const preferBySeason = value.preferBySeason || {};
   const sourceBySeason = value.sourceBySeason || {};
 
-  const prefer = preferBySeason[seasonKey] ?? preferBySeason.default ?? value.prefer ?? null;
-  const source = sourceBySeason[seasonKey] ?? sourceBySeason.default ?? value.source ?? null;
+  // 已知季数时只允许读取该季的显式记忆，绝不回退到 default/其他季，防止跨季污染。
+  // 只有调用方没有提供季数时，才读取未分季的 legacy default。
+  const prefer = season === null
+    ? (preferBySeason.default ?? value.prefer ?? null)
+    : (preferBySeason[seasonKey] ?? null);
+  const source = season === null
+    ? (sourceBySeason.default ?? value.source ?? null)
+    : (sourceBySeason[seasonKey] ?? null);
   const offsets = value.offsets || null;
 
   return [prefer, source, offsets];
