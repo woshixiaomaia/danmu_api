@@ -750,17 +750,27 @@ function getSearchCandidateSeasonForQuery(candidateTitle, queryTitle) {
  * 跨来源稳定整理季序：只重排能明确识别为同一查询作品季序的候选，
  * 非季候选保留原位置；同一季仍保留既有来源优先级。
  */
-export function orderSearchCandidatesBySeason(animes, queryTitle) {
+export function orderSearchCandidatesBySeason(animes, queryTitle, targetSeason = null) {
   const result = [...(animes || [])];
   const positions = [];
   const ranked = [];
+  const requestedSeason = Number(targetSeason) > 0
+    ? Number(targetSeason)
+    : extractSeasonNumberFromAnimeTitle(String(queryTitle || '')).season;
   result.forEach((anime, index) => {
     const season = getSearchCandidateSeasonForQuery(anime?.animeTitle, queryTitle);
     if (season === null || !Number.isFinite(season) || season <= 0) return;
     positions.push(index);
     ranked.push({ anime, season, index });
   });
-  ranked.sort((left, right) => left.season - right.season || left.index - right.index);
+  ranked.sort((left, right) => {
+    if (requestedSeason !== null) {
+      const leftRequested = left.season === requestedSeason;
+      const rightRequested = right.season === requestedSeason;
+      if (leftRequested !== rightRequested) return leftRequested ? -1 : 1;
+    }
+    return left.season - right.season || left.index - right.index;
+  });
   positions.forEach((position, index) => {
     result[position] = ranked[index].anime;
   });
@@ -867,7 +877,7 @@ async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, ta
         .sort((a, b) => b.score - a.score || a.index - b.index)
         .map(item => item.anime));
     // 季数准确性优先于跨源的原始返回顺序；同一季内部仍保留来源顺序。
-    return orderSearchCandidatesBySeason(sourceOrdered, queryTitle);
+    return orderSearchCandidatesBySeason(sourceOrdered, queryTitle, querySeason);
   };
 
   const logCandidatePreview = (animes, label = 'Candidate preview') => {
