@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { extractTitleSeasonEpisode, getBangumi, getComment, matchAnime, orderSearchCandidatesBySeason, searchAnime, searchEpisodes, scoreSearchTitleSpecificity } from '../../apis/dandan-api.js';
 import { getFongmiDanmaku } from '../../apis/clients/fongmi-api.js';
 import { Globals } from '../../configs/globals.js';
-import { getLastSearch, getPreferAnimeId, setSearchCache } from '../../utils/cache-util.js';
+import { getLastSearch, getPreferAnimeId, hasSeasonSpecificPreference, setSearchCache } from '../../utils/cache-util.js';
 import { addFavorite } from '../../utils/favorite-util.js';
 import AIClient from '../../utils/ai-util.js';
 import VodSource from '../../sources/vod.js';
@@ -122,6 +122,9 @@ test('Yamby 手动搜索后选择的作品会按标题记忆，即使弹幕缓�
   assert.equal(getPreferAnimeId(title)[0], anime.animeId, '手动选择写入标题记忆');
   assert.equal(getPreferAnimeId(title, 1)[0], anime.animeId, '后续播放请求复用该标题记忆');
   assert.equal(getPreferAnimeId(title, 3)[0], anime.animeId, '不再区分季数，统一复用最近手动选择');
+  assert.equal(hasSeasonSpecificPreference(title, 1), true, '标题级手动记忆应阻止自动映射覆盖');
+  assert.equal(hasSeasonSpecificPreference(title, 3), true, '标题级手动记忆对其他季也生效');
+  assert.equal(hasSeasonSpecificPreference(title, null), true, '未解析出季数时仍应使用标题级手动记忆');
 });
 
 test('中文剧名解析不会把 SxxExx 集数标记重新吞进剧名', async () => {
