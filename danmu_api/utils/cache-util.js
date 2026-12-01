@@ -822,11 +822,12 @@ export function setPreferForTitle(title, animeId, source, season = null, offset 
 }
 
 export function hasSeasonSpecificPreference(title, season) {
-  if (season === null || season === undefined) return false;
   const value = globals.lastSelectMap.get(String(title || '').trim());
   if (!value) return false;
-  const seasonKey = String(season);
-  return value.explicitBySeason?.[seasonKey] === true;
+  const seasonKey = season === null || season === undefined ? null : String(season);
+  // 标题级手动记忆对所有季数生效，也应优先于自动映射规则。
+  return value.explicitBySeason?.default === true
+    || (seasonKey !== null && value.explicitBySeason?.[seasonKey] === true);
 }
 
 export function hasLegacySeasonPreference(title, season) {
