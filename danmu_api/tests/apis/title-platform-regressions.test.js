@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { extractTitleSeasonEpisode, getBangumi, getComment, matchAnime, orderSearchCandidatesBySeason, searchAnime, searchEpisodes, scoreSearchTitleSpecificity } from '../../apis/dandan-api.js';
 import { getFongmiDanmaku } from '../../apis/clients/fongmi-api.js';
 import { Globals } from '../../configs/globals.js';
-import { getLastSearch, getPreferAnimeId, setSearchCache } from '../../utils/cache-util.js';
+import { getLastSearch, getPreferAnimeId, setPreferForTitle, setSearchCache } from '../../utils/cache-util.js';
 import { addFavorite } from '../../utils/favorite-util.js';
 import AIClient from '../../utils/ai-util.js';
 import VodSource from '../../sources/vod.js';
@@ -90,6 +90,24 @@ async function match(fileName) {
   const request = new Request('http://localhost/api/v2/match', { method: 'POST', body: JSON.stringify({ fileName }) });
   return (await matchAnime(new URL(request.url), request, 'offline')).json();
 }
+
+test('手动匹配记忆严格按季隔离，已知季数不回退到 default 或其他季', () => {
+  const title = '跨季隔离记忆测试剧';
+  Globals.lastSelectMap.delete(title);
+
+  setPreferForTitle(title, 910001, 'bilibili', 1);
+  setPreferForTitle(title, 930001, 'qq', 3);
+  setPreferForTitle(title, 990001, 'legacy', null);
+
+  assert.equal(getPreferAnimeId(title, 1)[0], 910001, '第一季只读取第一季记忆');
+  assert.equal(getPreferAnimeId(title, 3)[0], 930001, '第三季只读取第三季记忆');
+  assert.equal(getPreferAnimeId(title, 2)[0], null, '第二季没有记忆时不得借用第一季、第三季或 default');
+  assert.equal(getPreferAnimeId(title, null)[0], 990001, '未提供季数时仍可读取 legacy default');
+
+  setPreferForTitle(title, 910002, 'bilibili', 1);
+  assert.equal(getPreferAnimeId(title, 1)[0], 910002, '更新第一季不会覆盖第三季');
+  assert.equal(getPreferAnimeId(title, 3)[0], 930001, '第三季记忆保持不变');
+});
 
 test('Yamby 手动搜索后选择的作品会记忆到对应季，即使弹幕缓存命中', async () => {
   const title = '手动记忆测试剧';
