@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractTitleSeasonEpisode, getBangumi, matchAnime, searchEpisodes, scoreSearchTitleSpecificity } from '../../apis/dandan-api.js';
+import { extractTitleSeasonEpisode, getBangumi, matchAnime, orderSearchCandidatesBySeason, searchEpisodes, scoreSearchTitleSpecificity } from '../../apis/dandan-api.js';
 import { getFongmiDanmaku } from '../../apis/clients/fongmi-api.js';
 import { Globals } from '../../configs/globals.js';
 import { setSearchCache } from '../../utils/cache-util.js';
@@ -20,6 +20,55 @@ test('搜索排序优先完整作品名，系列衍生作品仍保留为次级�
   assert.ok(spinOff < exact);
   assert.ok(sequel > 0);
   assert.ok(spinOff > 0);
+});
+
+test('跨来源时也优先同一作品的第一季，非季候选与同季来源顺序保持稳定', () => {
+  const candidates = [
+    { animeTitle: '庆余年3(2026)【电视剧】from tencent', source: 'tencent' },
+    { animeTitle: '庆余年外传(2025)【电视剧】from bilibili', source: 'bilibili' },
+    { animeTitle: '庆余年(2019)【电视剧】from dandan', source: 'dandan' },
+    { animeTitle: '庆余年2(2024)【电视剧】from iqiyi', source: 'iqiyi' },
+    { animeTitle: '庆余年2(2024)【电视剧】from tencent', source: 'tencent' },
+  ];
+
+  const ordered = orderSearchCandidatesBySeason(candidates, '庆余年');
+  assert.deepEqual(ordered.map(item => item.animeTitle), [
+    '庆余年(2019)【电视剧】from dandan',
+    '庆余年外传(2025)【电视剧】from bilibili',
+    '庆余年2(2024)【电视剧】from iqiyi',
+    '庆余年2(2024)【电视剧】from tencent',
+    '庆余年3(2026)【电视剧】from tencent',
+  ]);
+});
+
+test('请求明确指定季数时，跨来源排序优先指定季，而非默认第一季', () => {
+  const candidates = [
+    { animeTitle: '示例剧(2019)【电视剧】from dandan', source: 'dandan' },
+    { animeTitle: '示例剧2(2024)【电视剧】from tencent', source: 'tencent' },
+    { animeTitle: '示例剧3(2026)【电视剧】from bilibili', source: 'bilibili' },
+  ];
+
+  const ordered = orderSearchCandidatesBySeason(candidates, '示例剧', 3);
+  assert.deepEqual(ordered.map(item => item.animeTitle), [
+    '示例剧3(2026)【电视剧】from bilibili',
+    '示例剧(2019)【电视剧】from dandan',
+    '示例剧2(2024)【电视剧】from tencent',
+  ]);
+});
+
+test('没有季数参数时，同系列候选按第一季到最新季排序，不跟随源站倒序', () => {
+  const first = scoreSearchTitleSpecificity('庆余年(2019)【电视剧】from tencent', '庆余年');
+  const secondArabic = scoreSearchTitleSpecificity('庆余年2(2024)【电视剧】from tencent', '庆余年');
+  const thirdArabic = scoreSearchTitleSpecificity('庆余年3(2026)【电视剧】from tencent', '庆余年');
+  const secondChinese = scoreSearchTitleSpecificity('示例剧第二季(2024)【电视剧】from tencent', '示例剧');
+  const thirdChinese = scoreSearchTitleSpecificity('示例剧第三季(2026)【电视剧】from tencent', '示例剧');
+  const secondSeasonTag = scoreSearchTitleSpecificity('示例动画 S02(2024)【动漫】from bilibili', '示例动画');
+  const thirdSeasonTag = scoreSearchTitleSpecificity('示例动画 S03(2026)【动漫】from bilibili', '示例动画');
+
+  assert.ok(first > secondArabic);
+  assert.ok(secondArabic > thirdArabic);
+  assert.ok(secondChinese > thirdChinese);
+  assert.ok(secondSeasonTag > thirdSeasonTag);
 });
 
 function makeAnime(title, id, source, labels) {
