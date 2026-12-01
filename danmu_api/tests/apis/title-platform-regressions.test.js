@@ -119,12 +119,13 @@ test('Yamby 手动搜索后选择的作品会按标题记忆，即使弹幕缓�
   const commentResponse = await getComment(`/api/v2/comment/${anime.links[0].id}`, 'json', false, clientIp);
   assert.equal(commentResponse.status, 200, '使用已有弹幕缓存返回，不需要重新抓取');
 
-  assert.equal(getPreferAnimeId(title)[0], anime.animeId, '手动选择写入标题记忆');
-  assert.equal(getPreferAnimeId(title, 1)[0], anime.animeId, '后续播放请求复用该标题记忆');
-  assert.equal(getPreferAnimeId(title, 3)[0], anime.animeId, '不再区分季数，统一复用最近手动选择');
-  assert.equal(hasSeasonSpecificPreference(title, 1), true, '标题级手动记忆应阻止自动映射覆盖');
-  assert.equal(hasSeasonSpecificPreference(title, 3), true, '标题级手动记忆对其他季也生效');
-  assert.equal(hasSeasonSpecificPreference(title, null), true, '未解析出季数时仍应使用标题级手动记忆');
+  assert.equal(getPreferAnimeId(title)[0], null, '已识别为第三季的手动选择不能污染无季默认记忆');
+  assert.equal(getPreferAnimeId(title, 1)[0], null, '第三季的手动选择不能污染第一季');
+  assert.equal(getPreferAnimeId(title, 2)[0], null, '第三季的手动选择不能污染第二季');
+  assert.equal(getPreferAnimeId(title, 3)[0], anime.animeId, '第三季后续播放复用第三季手动选择');
+  assert.equal(hasSeasonSpecificPreference(title, 1), false, '第三季记忆不应阻止第一季的独立匹配');
+  assert.equal(hasSeasonSpecificPreference(title, 3), true, '第三季显式记忆应优先于自动映射');
+  assert.equal(hasSeasonSpecificPreference(title, null), false, '季数未知时不应借用第三季记忆');
 });
 
 test('中文剧名解析不会把 SxxExx 集数标记重新吞进剧名', async () => {
