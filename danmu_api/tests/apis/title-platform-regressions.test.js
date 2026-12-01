@@ -22,6 +22,21 @@ test('搜索排序优先完整作品名，系列衍生作品仍保留为次级�
   assert.ok(spinOff > 0);
 });
 
+test('没有季数参数时，同系列候选按第一季到最新季排序，不跟随源站倒序', () => {
+  const first = scoreSearchTitleSpecificity('庆余年(2019)【电视剧】from tencent', '庆余年');
+  const secondArabic = scoreSearchTitleSpecificity('庆余年2(2024)【电视剧】from tencent', '庆余年');
+  const thirdArabic = scoreSearchTitleSpecificity('庆余年3(2026)【电视剧】from tencent', '庆余年');
+  const secondChinese = scoreSearchTitleSpecificity('示例剧第二季(2024)【电视剧】from tencent', '示例剧');
+  const thirdChinese = scoreSearchTitleSpecificity('示例剧第三季(2026)【电视剧】from tencent', '示例剧');
+  const secondSeasonTag = scoreSearchTitleSpecificity('示例动画 S02(2024)【动漫】from bilibili', '示例动画');
+  const thirdSeasonTag = scoreSearchTitleSpecificity('示例动画 S03(2026)【动漫】from bilibili', '示例动画');
+
+  assert.ok(first > secondArabic);
+  assert.ok(secondArabic > thirdArabic);
+  assert.ok(secondChinese > thirdChinese);
+  assert.ok(secondSeasonTag > thirdSeasonTag);
+});
+
 function makeAnime(title, id, source, labels) {
   const anime = createFavoriteAnime(title, labels.length, id);
   anime.source = source;
