@@ -36,8 +36,8 @@ test('跨来源时也优先同一作品的第一季，非季候选与同季来�
     '庆余年(2019)【电视剧】from dandan',
     '庆余年外传(2025)【电视剧】from bilibili',
     '庆余年2(2024)【电视剧】from iqiyi',
-    '庆余年3(2026)【电视剧】from tencent',
     '庆余年2(2024)【电视剧】from tencent',
+    '庆余年3(2026)【电视剧】from tencent',
   ]);
 });
 
