@@ -20,13 +20,21 @@ const KEYWORD = '打点耦合校验剧名';
 function seedCache() {
   Globals.init({});
   useAsyncLocalStorage(AsyncLocalStorage);
-  setSearchCache(KEYWORD, [{
+  const anime = {
     animeId: 9001,
     bangumiId: 'TRACE-COUPLING-9001',
     animeTitle: KEYWORD,
     source: 'bilibili',
     episodes: [{ episodeId: 'E9001', episodeTitle: '第1集', episodeNumber: '1' }],
-  }]);
+  };
+  const details = new Map([['fixture', {
+    animeId: 9001,
+    bangumiId: 'TRACE-COUPLING-9001',
+    animeTitle: KEYWORD,
+    source: 'bilibili',
+    links: [{ id: 'E9001', title: '第1集' }],
+  }]]);
+  setSearchCache(KEYWORD, [anime], details);
 }
 
 function searchUrl(keyword) {
