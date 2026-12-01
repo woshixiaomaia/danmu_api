@@ -719,7 +719,7 @@ export function scoreSearchTitleSpecificity(candidateTitle, queryTitle) {
   if (candidate.startsWith(query)) {
     const suffix = candidate.slice(query.length);
     // 明确季号/篇章标记仍属于较强关联，但不能压过完整标题相等的作品。
-    if (/^(?:[0-9一二三四五六七八九十]+|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]|s\\d+|season\\s*\\d+|part\\s*\\d+|第[0-9一二三四五六七八九十]+[季部篇])/.test(suffix)) return 500;
+    if (/^(?:[0-9一二三四五六七八九十]+|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]|s\d+|season\s*\d+|part\s*\d+|第[0-9一二三四五六七八九十]+[季部篇])/.test(suffix)) return 500;
     // 共享系列前缀但带有独立副标题（如“斗罗大陆Ⅱ绝世唐门”）降为次级候选。
     return 300;
   }
