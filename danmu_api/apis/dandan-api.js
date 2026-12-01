@@ -3869,6 +3869,9 @@ export async function getComment(path, queryFormat, segmentFlag, clientIp, inclu
   const lastSearchContextPromise = clientIp && globals.rememberLastSelect
     ? resolveLastSearchContext(clientIp)
     : Promise.resolve(null);
+  // 在所有提前返回路径之前记录用户明确选择的作品，包括本地弹幕资源。
+  const lastSearchContext = await lastSearchContextPromise;
+  await rememberManualSelection(clientIp, commentId, animeId, source, episodeTitle || title, animeTitle, animeAliases, lastSearchContext);
   if (url?.startsWith('local:')) {
     phase('弹幕·资源定位', {
       status: 'ok', reason: '弹幕库 ID 指向本地资源，转由本地弹幕流程处理',
@@ -3928,9 +3931,7 @@ export async function getComment(path, queryFormat, segmentFlag, clientIp, inclu
   }
   log("info", `[system] [LogVar-API] Fetched comment ID: ${commentId}`);
 
-  // 选择记忆必须发生在弹幕缓存返回之前：缓存命中同样代表用户明确选中了该集。
-  const lastSearchContext = await lastSearchContextPromise;
-  await rememberManualSelection(clientIp, commentId, animeId, source, episodeTitle || title, animeTitle, animeAliases, lastSearchContext);
+  // 手动选择已在所有资源/缓存提前返回路径之前记录。
 
   // 检查弹幕缓存
   markStepActive('弹幕·缓存查询');
