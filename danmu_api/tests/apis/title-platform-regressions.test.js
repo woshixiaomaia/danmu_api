@@ -101,6 +101,9 @@ test('Yamby 手动搜索后选择的作品会记忆到对应季，即使弹幕�
     COMMENT_CACHE_MIN_COUNT: '0',
     COMMENT_CACHE_MINUTES: '3',
   });
+  Globals.redisValid = false;
+  Globals.localRedisValid = false;
+  Globals.lastSelectMap.delete(title);
   Globals.animes = [anime];
   Globals.episodeIds = anime.links.map(link => ({ ...link }));
   Globals.commentCache.set(anime.links[0].url, { comments: [], timestamp: Date.now() });
