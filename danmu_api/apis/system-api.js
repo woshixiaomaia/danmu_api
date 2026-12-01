@@ -386,8 +386,27 @@ function maskRequesterFields(record) {
 function maskTraceForNonAdmin(trace) {
   const steps = trace.steps.map(step => {
     const masked = { ...step };
-    if (masked.inputs !== undefined) masked.inputs = maskStepValues(masked.inputs);
-    if (masked.outputs !== undefined) masked.outputs = maskStepValues(masked.outputs);
+    if (step.name === '搜索·候选预览' && Array.isArray(step.outputs?.candidates)) {
+      // 仅公开匹配诊断必需的候选字段；请求参数、IP、配置密钥仍按原规则脱敏。
+      masked.inputs = step.inputs ? { count: step.inputs.count, previewCount: step.inputs.previewCount } : undefined;
+      masked.outputs = {
+        candidates: step.outputs.candidates.slice(0, 12).map(candidate => ({
+          rank: candidate.rank,
+          animeId: candidate.animeId,
+          source: candidate.source,
+          title: candidate.title,
+          targetEpisodes: Array.isArray(candidate.targetEpisodes)
+            ? candidate.targetEpisodes.slice(0, 4).map(episode => ({
+                id: episode.id,
+                title: episode.title,
+              }))
+            : [],
+        })),
+      };
+    } else {
+      if (masked.inputs !== undefined) masked.inputs = maskStepValues(masked.inputs);
+      if (masked.outputs !== undefined) masked.outputs = maskStepValues(masked.outputs);
+    }
     if (masked.error !== undefined) masked.error = maskStepValues(masked.error);
     if (masked.table !== undefined) masked.table = maskTable(masked.table);
     if (masked.changes !== undefined) {

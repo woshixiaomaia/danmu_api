@@ -20,13 +20,21 @@ const KEYWORD = '打点耦合校验剧名';
 function seedCache() {
   Globals.init({});
   useAsyncLocalStorage(AsyncLocalStorage);
-  setSearchCache(KEYWORD, [{
+  const anime = {
     animeId: 9001,
     bangumiId: 'TRACE-COUPLING-9001',
     animeTitle: KEYWORD,
     source: 'bilibili',
     episodes: [{ episodeId: 'E9001', episodeTitle: '第1集', episodeNumber: '1' }],
-  }]);
+  };
+  const details = new Map([['fixture', {
+    animeId: 9001,
+    bangumiId: 'TRACE-COUPLING-9001',
+    animeTitle: KEYWORD,
+    source: 'bilibili',
+    links: [{ id: 'E9001', title: '第1集' }],
+  }]]);
+  setSearchCache(KEYWORD, [anime], details);
 }
 
 function searchUrl(keyword) {
@@ -42,7 +50,7 @@ test('searchAnime 缓存命中记录搜索步骤的完整 inputs / outputs / sta
   assert.equal(body.success, true);
   assert.equal(body.animes.length, 1);
 
-  assert.equal(trace.steps.length, 1);
+  assert.equal(trace.steps.length, 2);
   const step = trace.steps[0];
   assert.equal(step.name, '搜索·缓存查询');
   assert.equal(step.status, 'hit');
@@ -53,6 +61,15 @@ test('searchAnime 缓存命中记录搜索步骤的完整 inputs / outputs / sta
   assert.equal(step.outputs.cachedCount, 1);
   assert.equal(step.outputs.count, 1);
   assert.equal(typeof step.ms, 'number');
+
+  const candidateStep = trace.steps[1];
+  assert.equal(candidateStep.name, '搜索·候选预览');
+  assert.equal(candidateStep.status, 'ok');
+  assert.equal(candidateStep.inputs.count, 1);
+  assert.equal(candidateStep.inputs.previewCount, 1);
+  assert.equal(candidateStep.outputs.candidates[0].animeId, '9001');
+  assert.equal(candidateStep.outputs.candidates[0].source, 'bilibili');
+  assert.equal(candidateStep.outputs.candidates[0].targetEpisodes[0].id, 'E9001');
 });
 
 test('recordConfigAccess 将搜索步骤期间的配置读取归属到活动步骤', async () => {
