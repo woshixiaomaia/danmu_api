@@ -269,7 +269,8 @@ async function handleRequest(req, env, deployPlatform, clientIp) {
       params: requestBody, // 请求体JSON
       timestamp: new Date().toISOString(), // 请求时间
       method: method, // HTTP方法
-      clientIp: clientIp // 客户端IP
+      clientIp: clientIp, // 客户端IP
+      userAgent: req.headers.get('user-agent') || '' // 客户端标识，便于确认实际调用方
     };
 
     globals.reqRecords.push(requestRecord);

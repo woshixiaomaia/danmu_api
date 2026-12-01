@@ -767,6 +767,23 @@ async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, ta
     return relevant.map(link => extractEpisodeTitle(link.title || ''));
   }, targetPlatform || preference?.platform);
 
+  const logCandidatePreview = (animes, label = 'Candidate preview') => {
+    const orderedAnimes = ordered(animes);
+    const preview = orderedAnimes.slice(0, 12).map((anime, index) => {
+      const links = resolveSearchAnimeDetail(anime)?.links || [];
+      const relevant = queryEpisode === null
+        ? links
+        : (groupEpisodeAlternatives(links).find(group => group.number === queryEpisode)?.indices || []).map(linkIndex => links[linkIndex]);
+      const episodes = relevant.slice(0, 4).map(link => {
+        const id = link.id ?? link.episodeId ?? link.commentId ?? '';
+        const title = String(link.title || link.episodeTitle || '').replace(/\\s+/g, ' ').slice(0, 90);
+        return id ? `${id}:${title}` : title;
+      }).filter(Boolean).join(' | ');
+      return `${index + 1}. animeId=${anime.animeId}; source=${anime.source || 'unknown'}; title=${String(anime.animeTitle || '').slice(0, 100)}; targetEpisodes=${episodes || 'none'}`;
+    });
+    log("info", `[system] [searchAnime] ${label} (top ${preview.length}/${orderedAnimes.length}): ${preview.join(' || ')}`);
+  };
+
   // 收藏缓存不能绕过季集校验。resolveFavoriteForSearchKeyword 会把
   // “剧名_S1” 回退匹配到普通“剧名”收藏；若收藏快照实际保存的是 S3，
   // 旧逻辑会在这里直接返回，完全跳过 checkEpisodeSatisfied，导致 S1E1
@@ -792,6 +809,7 @@ async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, ta
         inputs: { q: queryTitle, animeId: preferAnimeId ?? undefined, cacheKey },
         outputs: { hit: true, cachedCount: cachedAvailable.length, count: cachedAvailable.length },
       });
+      logCandidatePreview(cachedResults, 'Cache candidate preview');
       return jsonResponse({
         errorCode: 0,
         success: true,
@@ -823,6 +841,7 @@ async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, ta
           inputs: { q: queryTitle, animeId: preferAnimeId ?? undefined, cacheKey },
           outputs: { hit: true, cachedCount: combinedCachedResults.length, count: combinedCachedResults.length },
         });
+        logCandidatePreview(combinedCachedResults, 'Combined cache candidate preview');
         return jsonResponse({
           errorCode: 0,
           success: true,
@@ -1344,13 +1363,17 @@ async function searchAnimeBody(url, preferAnimeId, preferSource, detailStore, ta
       },
     });
 
+    // 网络搜索结果也记录候选，便于与缓存命中路径使用同一诊断格式。
+    logCandidatePreview(responseAnimes);
+    const orderedResponseAnimes = ordered(responseAnimes);
+
     // errorMessage 只在"没有结果"时承载 addAnime 写入失败原因；结果可用时它不是错误而是提示，
     // 放进 errorMessage 会让按"非空即报错"判断的客户端误报。
     return jsonResponse({
       errorCode: 0,
       success: true,
       errorMessage: responseAnimes.length === 0 ? getAddAnimeError(requestAnimeDetailsMap) : "",
-      animes: ordered(responseAnimes),
+      animes: orderedResponseAnimes,
       tmdbSeasonBoundaries,
     });
 
